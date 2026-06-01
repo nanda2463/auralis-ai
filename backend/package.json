@@ -2,7 +2,10 @@
   "name": "mindmirror-ai-backend",
   "version": "1.0.0",
   "description": "MindMirror AI Backend API",
-  "main": "dist/server.js",
+  "main": "dist/src/server.js",
+  "exports": {
+    ".": "./dist/src/server.js"
+  },
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
