@@ -35,6 +35,9 @@ const PORT = Number(process.env.PORT) || 5000;
 
 let httpServer: Server | null = null;
 
+// Trust first reverse proxy hop (Render / load balancers) for accurate rate-limiting IP
+app.set('trust proxy', 1);
+
 // Security: Disable Express fingerprinting
 app.disable('x-powered-by');
 
@@ -127,7 +130,26 @@ const pathsReferToSameFile = (a: string, b: string): boolean => {
   return resolvedA === resolvedB;
 };
 
+const assertProductionSecurityConfig = (): void => {
+  if (process.env.NODE_ENV !== 'production') return;
+
+  const jwtSecret = process.env.JWT_SECRET?.trim() || '';
+  if (jwtSecret.length < 32) {
+    throw new Error('Production startup aborted: JWT_SECRET must be at least 32 characters.');
+  }
+
+  if (!process.env.AI_CREDENTIAL_SECRET?.trim()) {
+    throw new Error('Production startup aborted: AI_CREDENTIAL_SECRET must be set.');
+  }
+
+  const corsOrigin = process.env.CORS_ORIGIN?.trim() || '';
+  if (!corsOrigin || corsOrigin === '*') {
+    throw new Error('Production startup aborted: CORS_ORIGIN must list explicit frontend origin(s), not "*".');
+  }
+};
+
 export const startServer = async (): Promise<Server> => {
+  assertProductionSecurityConfig();
   await connectDB();
 
   if (httpServer) {

@@ -8,6 +8,15 @@ export const rateLimitResend = (req, res, next) => {
 
   const key = `resend:${email}`;
   const now = Date.now();
+
+  if (attempts.size > 1000) {
+    for (const [entryKey, entryVal] of attempts.entries()) {
+      if (now - entryVal.windowStart > WINDOW_MS) {
+        attempts.delete(entryKey);
+      }
+    }
+  }
+
   const record = attempts.get(key) || { count: 0, windowStart: now };
 
   if (now - record.windowStart > WINDOW_MS) {

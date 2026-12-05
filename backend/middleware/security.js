@@ -96,7 +96,10 @@ export const getCorsOptions = () => {
     origin: (origin, callback) => {
       // Allow requests with no origin (like curl, mobile apps, server-to-server)
       if (!origin) return callback(null, true);
-      if (allowedOrigins.includes(origin) || allowedOrigins.includes('*')) {
+      if (allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+      if (allowedOrigins.includes('*') && process.env.NODE_ENV !== 'production') {
         return callback(null, true);
       }
       if (process.env.NODE_ENV === 'production') {

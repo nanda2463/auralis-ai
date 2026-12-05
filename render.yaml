@@ -4,6 +4,7 @@ services:
     runtime: node
     rootDir: backend
     buildCommand: npm install && npm run build
+    preDeployCommand: npm run db:migrate
     startCommand: node dist/src/server.js
     healthCheckPath: /api/health
     envVars:
@@ -15,14 +16,16 @@ services:
         generateValue: true
       - key: AI_CREDENTIAL_SECRET
         generateValue: true
+      - key: OTP_SECRET
+        generateValue: true
       - key: CORS_ORIGIN
         sync: false
       - key: DB_HOST
         sync: false
       - key: DB_PORT
-        value: "3306"
+        value: "4000"
       - key: DB_NAME
-        sync: false
+        value: auralis_ai
       - key: DB_USER
         sync: false
       - key: DB_PASSWORD
@@ -35,6 +38,16 @@ services:
         value: "false"
       - key: DB_SYNC_ALTER
         value: "false"
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "587"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SMTP_FROM
+        sync: false
       - key: NVIDIA_API_KEY
         sync: false
       - key: NVIDIA_BASE_URL
