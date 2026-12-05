@@ -1,0 +1,83 @@
+import axios from 'axios';
+
+export const AI_CHAT_TIMEOUT_MS = 90000;
+
+export function formatAiChatError(err, fallbackMsg = 'Unable to reach Auralis AI right now.') {
+  if (!err) return fallbackMsg;
+  if (err.code === 'ERR_CANCELED') return 'Request cancelled.';
+  if (err.code === 'ECONNABORTED' || String(err.message).toLowerCase().includes('timeout')) {
+    return 'The AI model took too long to respond. Please retry or check AI Model Manager.';
+  }
+  const status = err.response?.status;
+  const serverMsg = err.response?.data?.message;
+  if (status === 429) {
+    return serverMsg || 'AI rate or daily quota limit reached. Please wait a moment and try again.';
+  }
+  if (!err.response) {
+    return 'Cannot connect to the Auralis backend server. Check your network connection.';
+  }
+  return serverMsg || fallbackMsg;
+}
+
+/**
+ * General AI Assistant -> POST /api/ai/chat
+ */
+export async function sendGeneralChat({ messages, model, signal }) {
+  const res = await axios.post(
+    '/api/ai/chat',
+    {
+      messages,
+      model: model || undefined,
+    },
+    { timeout: AI_CHAT_TIMEOUT_MS, signal }
+  );
+  return res.data?.data || {};
+}
+
+/**
+ * Study Chat Assistant -> POST /api/study-chat/message & GET /api/study-chat/history
+ */
+export async function sendStudyChat({ message, history = [], sessionId = null, signal, client = axios }) {
+  const http = client || axios;
+  const res = await http.post(
+    '/api/study-chat/message',
+    {
+      message,
+      history,
+      sessionId: sessionId || undefined,
+    },
+    { timeout: AI_CHAT_TIMEOUT_MS, signal }
+  );
+  return res.data?.data || {};
+}
+
+export async function fetchStudyChatHistory({ sessionId = null, client = axios } = {}) {
+  const http = client || axios;
+  const params = sessionId ? { sessionId } : undefined;
+  const res = await http.get('/api/study-chat/history', { params, timeout: 15000 });
+  return res.data?.data?.messages || [];
+}
+
+/**
+ * Wellness Companion -> POST /api/chat/message & POST /api/chat/end-session
+ */
+export async function sendWellnessChat({ message, history = [], signal }) {
+  const res = await axios.post(
+    '/api/chat/message',
+    {
+      message,
+      history,
+    },
+    { timeout: AI_CHAT_TIMEOUT_MS, signal }
+  );
+  return res.data?.data || {};
+}
+
+export async function endWellnessChatSession({ messages }) {
+  const res = await axios.post(
+    '/api/chat/end-session',
+    { messages },
+    { timeout: 30000 }
+  );
+  return res.data?.data || {};
+}

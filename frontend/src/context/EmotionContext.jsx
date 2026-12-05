@@ -42,6 +42,32 @@ export const MOOD_THEMES = {
     glow: 'rgba(96, 165, 250, 0.2)',
     particles: '#60a5fa',
   },
+  excited: {
+    gradient: 'from-slate-950 via-amber-950/40 to-purple-950/50',
+    accent: 'yellow',
+    glow: 'rgba(234, 179, 8, 0.35)',
+    particles: '#eab308',
+    glowEffect: true,
+  },
+  neutral: {
+    gradient: 'from-slate-950 via-slate-900 to-slate-950',
+    accent: 'slate',
+    glow: 'rgba(148, 163, 184, 0.2)',
+    particles: '#94a3b8',
+  },
+  tired: {
+    gradient: 'from-slate-950 via-indigo-950/30 to-slate-950',
+    accent: 'indigo',
+    glow: 'rgba(129, 140, 248, 0.2)',
+    particles: '#818cf8',
+  },
+  overwhelmed: {
+    gradient: 'from-slate-950 via-rose-950/50 to-slate-950',
+    accent: 'rose',
+    glow: 'rgba(244, 63, 94, 0.3)',
+    particles: '#f43f5e',
+    rain: true,
+  },
 };
 
 export const useEmotion = () => {

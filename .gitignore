@@ -10,8 +10,13 @@ node_modules/
 /build
 /dist
 
-# Uploads
+# Uploads & Local Database Backups
 backend/uploads/
+backups/
+**/backups/
+*backup*.sql
+*dump*.sql
+*.dump
 
 # Misc
 .DS_Store

@@ -2,9 +2,97 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/vite.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MindMirror AI - Focus & Cognitive Load Assistant</title>
+    <meta name="theme-color" content="#030712" />
+    <script>
+      (function () {
+        try {
+          var t = localStorage.getItem('auralis-theme') || 'dark';
+          document.documentElement.setAttribute('data-theme', t);
+          if (t === 'dark') {
+            document.documentElement.classList.add('dark');
+          } else {
+            document.documentElement.classList.remove('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <title>Auralis AI — Cognitive Workspace, Study Studio &amp; Mood Intelligence</title>
+    <meta
+      name="description"
+      content="Auralis AI unites an interactive Three-Panel Study Studio, Living Environments, multi-model AI routing (Nemotron, Ollama, Cloud), computer vision, and emotional wellness analytics."
+    />
+    <meta name="robots" content="index, follow" />
+
+    <!-- Canonical & GEO Alternates -->
+    <link rel="canonical" href="https://auralis.ai/" />
+    <link rel="alternate" hreflang="en" href="https://auralis.ai/" />
+    <link rel="alternate" hreflang="x-default" href="https://auralis.ai/" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Auralis AI" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="Auralis AI — Your Intelligence. Your Universe." />
+    <meta
+      property="og:description"
+      content="Three-Panel Study Studio, Living Environments, multi-model AI routing, and cognitive wellness insights."
+    />
+    <meta property="og:url" content="https://auralis.ai/" />
+    <meta property="og:image" content="https://auralis.ai/environments/mountain_escape.jpg" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Auralis AI — Cognitive Workspace &amp; Study Studio" />
+    <meta
+      name="twitter:description"
+      content="AI Study Studio, Living Environments, multi-model AI control &amp; emotional wellness analytics."
+    />
+    <meta name="twitter:image" content="https://auralis.ai/environments/mountain_escape.jpg" />
+
+    <!-- Structured Data (SoftwareApplication + FAQPage for Search & Generative AI) -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SoftwareApplication",
+            "name": "Auralis AI",
+            "applicationCategory": "EducationalApplication",
+            "operatingSystem": "Web",
+            "inLanguage": "en",
+            "description": "An intelligent cognitive workspace combining a Three-Panel Study Studio, Living Environments, multi-model AI routing, facial/voice computer vision lab, and emotional wellness analytics.",
+            "offers": {
+              "@type": "Offer",
+              "price": "0",
+              "priceCurrency": "USD"
+            }
+          },
+          {
+            "@type": "FAQPage",
+            "mainEntity": [
+              {
+                "@type": "Question",
+                "name": "What is Auralis AI?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Auralis AI is a cognitive workspace uniting document-aware Study Studio tools, Living Environments with ambient audio, multi-model AI routing (local and cloud), and emotional wellness tracking."
+                }
+              },
+              {
+                "@type": "Question",
+                "name": "Does Auralis AI support local AI models?",
+                "acceptedAnswer": {
+                  "@type": "Answer",
+                  "text": "Yes. Auralis AI supports local models such as NVIDIA Nemotron, Ollama, and LM Studio alongside configurable cloud providers."
+                }
+              }
+            ]
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

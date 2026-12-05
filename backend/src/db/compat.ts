@@ -3,40 +3,132 @@ import { Op } from 'sequelize';
 
 type Filter = Record<string, unknown>;
 
-export const buildWhere = (filter: Filter = {}): WhereOptions => {
-  const where: WhereOptions = {};
+const MONGO_TO_SEQUELIZE_OP: Record<string, symbol> = {
+  $gte: Op.gte,
+  $gt: Op.gt,
+  $lte: Op.lte,
+  $lt: Op.lt,
+  $ne: Op.ne,
+  $in: Op.in,
+  $nin: Op.notIn,
+  $like: Op.like,
+};
 
-  if (filter.userId !== undefined) where.userId = filter.userId;
-  if (filter.email !== undefined) where.email = String(filter.email).toLowerCase();
-  if (filter.mood !== undefined) where.mood = filter.mood;
-  if (filter.badge !== undefined) where.badge = filter.badge;
-  if (filter.completed !== undefined) where.completed = filter.completed;
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' &&
+  value !== null &&
+  !Array.isArray(value) &&
+  !(value instanceof Date);
 
-  if (filter._id !== undefined) where.id = filter._id;
+const normalizePrimaryId = (value: unknown): number => {
+  if (typeof value === 'number') {
+    return Number.isSafeInteger(value) && value > 0 ? value : -1;
+  }
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (/^\d+$/.test(trimmed)) {
+      const parsed = Number(trimmed);
+      return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : -1;
+    }
+  }
+  return -1;
+};
 
-  const createdAt = filter.createdAt as { $gte?: Date } | undefined;
-  if (createdAt?.$gte) {
-    where.createdAt = { [Op.gte]: createdAt.$gte };
+const mapFieldCondition = (field: string, value: unknown): unknown => {
+  if (field === 'id' && (typeof value === 'string' || typeof value === 'number')) {
+    return normalizePrimaryId(value);
   }
 
-  const endedAt = filter.endedAt as { $exists?: boolean } | undefined;
-  if (endedAt?.$exists) {
-    where.endedAt = { [Op.ne]: null };
+  if (field === 'email' && typeof value === 'string') {
+    return value.toLowerCase();
   }
 
-  const orClauses = filter.$or as Filter[] | undefined;
-  if (orClauses?.length) {
-    (where as Record<symbol, unknown>)[Op.or] = orClauses.map((clause) => {
-      const [field] = Object.keys(clause);
-      const condition = clause[field] as { $regex?: string };
-      if (condition?.$regex) {
-        return { [field]: { [Op.like]: `%${condition.$regex}%` } };
+  if (Array.isArray(value)) {
+    return { [Op.in]: value };
+  }
+
+  if (isPlainObject(value)) {
+    const keys = Object.keys(value);
+    const symbols = Object.getOwnPropertySymbols(value);
+    const hasDollarOps = keys.some((k) => k.startsWith('$'));
+
+    if (!hasDollarOps && symbols.length === 0) {
+      return value;
+    }
+
+    const opObj: Record<symbol, unknown> = {};
+    for (const sym of symbols) {
+      opObj[sym] = (value as Record<symbol, unknown>)[sym];
+    }
+
+    for (const key of keys) {
+      const opVal = value[key];
+      if (opVal === undefined) continue;
+
+      if (key === '$exists') {
+        if (opVal) {
+          opObj[Op.ne] = null;
+        } else {
+          // Sequelize matches IS NULL when the column value itself is null
+          if (keys.length === 1 && symbols.length === 0) return null;
+          opObj[Op.is] = null;
+        }
+        continue;
       }
-      return clause;
-    });
+
+      if (key === '$regex') {
+        opObj[Op.like] = `%${String(opVal)}%`;
+        continue;
+      }
+
+      const seqOp = MONGO_TO_SEQUELIZE_OP[key];
+      if (!seqOp) {
+        throw new Error(`Unsupported query operator "${key}" on field "${field}"`);
+      }
+      opObj[seqOp] = opVal;
+    }
+
+    return opObj;
   }
 
-  return where;
+  return value;
+};
+
+export const buildWhere = (filter: Filter = {}): WhereOptions => {
+  const where: Record<string | symbol, unknown> = {};
+
+  for (const sym of Object.getOwnPropertySymbols(filter)) {
+    where[sym] = (filter as Record<symbol, unknown>)[sym];
+  }
+
+  for (const [rawKey, rawVal] of Object.entries(filter)) {
+    if (rawVal === undefined) continue;
+
+    if (rawKey === '$or') {
+      const orClauses = rawVal as Filter[] | undefined;
+      if (Array.isArray(orClauses) && orClauses.length > 0) {
+        where[Op.or] = orClauses.map((clause) => buildWhere(clause));
+      }
+      continue;
+    }
+
+    if (rawKey === '$and') {
+      const andClauses = rawVal as Filter[] | undefined;
+      if (Array.isArray(andClauses) && andClauses.length > 0) {
+        where[Op.and] = andClauses.map((clause) => buildWhere(clause));
+      }
+      continue;
+    }
+
+    if (rawKey.startsWith('$')) {
+      throw new Error(`Unsupported top-level query operator: ${rawKey}`);
+    }
+
+    const column = rawKey === '_id' ? 'id' : rawKey;
+    where[column] = mapFieldCondition(column, rawVal);
+  }
+
+  return where as WhereOptions;
 };
 
 export const buildOrder = (sort?: Record<string, 1 | -1>): Order => {
@@ -66,7 +158,9 @@ export const wrapRecord = <T extends Model>(
     configurable: true,
   });
 
-  wrapped.save = () => instance.save() as Promise<T>;
+  // Must bind before replacing — wrapped and instance are the same object reference.
+  const originalSave = instance.save.bind(instance);
+  wrapped.save = () => originalSave() as Promise<T>;
 
   return wrapped;
 };
@@ -167,8 +261,10 @@ export const createFindByIdQuery = <T extends Model>(
   id: string | number,
   excludeFields: string[] = []
 ): FindByIdBuilder<T> => {
+  const safeId = normalizePrimaryId(id);
   const execute = async (extraExclude: string[] = []) => {
-    const row = await model.findByPk(id, {
+    if (safeId <= 0) return null;
+    const row = await model.findByPk(safeId, {
       attributes: { exclude: [...excludeFields, ...extraExclude] },
     });
     return wrapRecord(row);

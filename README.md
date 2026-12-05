@@ -1,134 +1,133 @@
 # MindMirror AI
 
-A real-time focus and cognitive load assistant for students and developers. Track focus sessions, review productivity patterns, and build better study habits with a lightweight AI-inspired dashboard.
+A full-stack, real-time focus, cognitive load, and academic productivity assistant. Track focus sessions, chat with your on-device AI focus coach, solve academic doubts, summarize study resources, and build deep work habits with complete data privacy.
 
-## Features
+---
 
-- Authentication with email/password signup and login
-- Real-time focus session tracking
-- Analytics dashboard with charts and session history
-- Gamification with XP, streaks, and profile stats
-- React frontend with a dark, animated interface
-- Node.js/Express backend with MongoDB persistence
+## 🌟 Key Capabilities
 
-## Tech Stack
+* **On-Device Local LLM:** Powered natively by **Ollama** (e.g. `qwen2.5:1.5b`, `nemotron`, or any local model). Runs 100% private and offline on your computer with zero API costs, with optional Google Gemini cloud fallback.
+* **Focus & Cognitive Load Tracking:** Real-time focus sessions, interaction tracking, and adaptive binaural sound recommendations.
+* **Academic Study Copilot:** Academic doubt solver, automated flashcard generation, multi-choice quiz generator, and document summarization (PDF, DOCX, TXT, PPT).
+* **AI Reflection & Wellness Coach:** Empathetic cognitive load reflections and mood tracking.
+* **Hardened Security & Authentication:**
+  * JWT session tokens with active database verification (`/api/auth/me`).
+  * `bcryptjs` password hashing and strong password enforcement (min 8 chars, letters + numbers, common password blacklist).
+  * Rate limiting to prevent brute-force attacks (`authLimiter`, `apiLimiter`, and `aiLimiter`).
+  * `helmet` HTTP security headers, CORS origin protection, input sanitization, and hidden Express fingerprinting.
+* **Gamification:** Focus streaks, levels, XP rewards, and milestone badges.
 
-Frontend:
+---
 
-- React 18 with Vite
-- Tailwind CSS
-- Framer Motion
-- Recharts
-- React Router
+## 🛠 Tech Stack
 
-Backend:
+### Frontend
+* **Framework:** React 18 with Vite
+* **Styling & UI:** Tailwind CSS, Framer Motion
+* **Visualizations:** Recharts
+* **Routing:** React Router DOM
+* **State & Auth:** React Context with Axios interceptors & session validation
 
-- Node.js and Express
-- MongoDB with Mongoose
-- JWT authentication
-- bcrypt password hashing
+### Backend
+* **Runtime & Framework:** Node.js, TypeScript & Express
+* **Database & ORM:** MySQL with Sequelize
+* **Security & Auth:** Helmet, Express Rate Limit, JWT, bcryptjs
+* **Local LLM Engine:** Ollama REST API (`http://127.0.0.1:11434`)
+* **Cloud Fallback:** Google Generative AI (Gemini 2.0 Flash)
 
-## Prerequisites
+---
 
-- Node.js v18 or higher
-- npm
-- MongoDB local server or MongoDB Atlas
+## 🚀 Quick Start
 
-For MongoDB Atlas setup, see `MONGODB_SETUP.md`.
+### 1. Prerequisites
+* **Node.js** v18 or higher & `npm`
+* **MySQL** (e.g., via XAMPP, WAMP, or standalone MySQL on port 3306)
+* **Ollama** (optional, recommended for local LLM inference): [ollama.com](https://ollama.com)
+  ```powershell
+  ollama pull qwen2.5:1.5b
+  ```
 
-## Backend Setup
+### 2. One-Click Start (Windows)
+Double-click `START.bat` or run:
+```powershell
+.\START.bat
+```
+This automatically verifies MySQL, checks Ollama, and starts both backend (`http://localhost:5000`) and frontend (`http://localhost:3000`).
 
+### 3. Manual Start
+
+#### Backend:
 ```powershell
 cd backend
 npm install
-copy env.example .env
-```
-
-Edit `backend/.env`:
-
-```env
-PORT=5000
-MONGODB_URI=mongodb://127.0.0.1:27017/mindmirror
-JWT_SECRET=replace_this_with_a_long_random_secret
-NODE_ENV=development
-```
-
-For Atlas, replace `MONGODB_URI` with your Atlas URI:
-
-```env
-MONGODB_URI=mongodb+srv://<username>:<encoded-password>@cluster0.example.mongodb.net/mindmirror?retryWrites=true&w=majority
-```
-
-Start the backend:
-
-```powershell
+npm run build
 npm run dev
 ```
 
-Expected output:
-
-```text
-Connected to MongoDB
-Server running on port 5000
-API: http://localhost:5000/api
-```
-
-## Frontend Setup
-
-Open a second terminal:
-
+#### Frontend:
 ```powershell
 cd frontend
 npm install
 npm run dev
 ```
 
-The frontend runs on `http://localhost:3000`.
+---
 
-## Usage
+## 🔐 Environment Configuration (`backend/.env`)
 
-1. Open `http://localhost:3000`.
-2. Create an account.
-3. Start a focus session from the dashboard.
-4. Interact with your computer while the session runs.
-5. Review session history and analytics.
+```env
+PORT=5000
+NODE_ENV=development
 
-## API Endpoints
+# MySQL Database
+DB_HOST=localhost
+DB_PORT=3306
+DB_NAME=auralis_ai
+DB_USER=root
+DB_PASSWORD=
 
-Authentication:
+# Authentication & Security
+JWT_SECRET=your_long_random_jwt_secret
+JWT_EXPIRES_IN=7d
+CORS_ORIGIN=http://localhost:3000,http://localhost:5173,http://127.0.0.1:3000
+RATE_LIMIT_WINDOW_MS=900000
+RATE_LIMIT_MAX=500
 
-- `POST /api/auth/signup`
-- `POST /api/auth/login`
+# Local LLM (Ollama)
+LLM_PROVIDER=ollama
+OLLAMA_BASE_URL=http://127.0.0.1:11434
+OLLAMA_MODEL=qwen2.5:1.5b
 
-Sessions:
+# Optional Cloud AI Fallback (Google Gemini)
+GEMINI_API_KEY=your_gemini_key
+GEMINI_MODEL=gemini-2.0-flash
+```
 
-- `POST /api/sessions/start`
-- `PUT /api/sessions/:sessionId/update`
-- `PUT /api/sessions/:sessionId/end`
-- `GET /api/sessions`
-- `GET /api/sessions/analytics`
+---
 
-User:
+## 📡 Core API Endpoints
 
-- `GET /api/user/profile`
-- `PUT /api/user/profile`
+### Authentication & User
+* `POST /api/auth/register` - Create account with strong password validation
+* `POST /api/auth/login` - Authenticate and receive JWT
+* `GET /api/auth/me` - Validate session and get current user data
+* `POST /api/auth/logout` - Invalidate client session
+* `GET /api/user/profile` - User profile and stats
 
-Health:
+### Local LLM & AI
+* `GET /api/ai/status` - Status of local Ollama connection and active model
+* `GET /api/ai/models` - List installed Ollama models
+* `POST /api/ai/chat` - Generic local LLM chat endpoint
+* `POST /api/chat/message` - MindMirror focus & cognitive wellness coach
+* `POST /api/study-chat/message` - Academic tutor chat
 
-- `GET /api/health`
+### Study & Productivity
+* `POST /api/study/doubt` - Solve academic questions with step-by-step reasoning
+* `POST /api/study/notes` - Generate structured notes & summaries
+* `POST /api/study/quiz/generate` - Generate quizzes
+* `POST /api/study/resources/upload` - Upload PDF/DOCX/PPT study files
 
-## Project Notes
-
-- This is a demo/hackathon project.
-- Focus states are inferred from interaction patterns.
-- No webcam or medical data is collected.
-- Data is stored in the MongoDB database configured by `MONGODB_URI`.
-- Do not commit `backend/.env`.
-
-## Helpful Docs
-
-- `SETUP.md`: quick full-project setup
-- `MONGODB_SETUP.md`: detailed MongoDB setup
-- `connect-mongodb.md`: quick Atlas connection-string guide
-- `TROUBLESHOOTING.md`: common fixes
-- `PROJECT_STRUCTURE.md`: codebase map
+### Focus & Analytics
+* `POST /api/sessions/start` - Start tracking a focus session
+* `POST /api/sessions/end` - Complete focus session, calculate XP & stats
+* `GET /api/analytics` - Productivity analytics and history

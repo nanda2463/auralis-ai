@@ -1,205 +1,284 @@
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useTheme } from '../context/ThemeContext';
 import Navbar from '../components/Navbar';
+import { PageHeader, SurfaceCard } from '../components/ui/DesignSystem';
 import axios from 'axios';
+import {
+  User,
+  Sun,
+  Moon,
+  Cpu,
+  Shield,
+  Bell,
+  Lock,
+  CheckCircle2,
+  AlertCircle,
+  ArrowRight,
+} from 'lucide-react';
+
+const TABS = [
+  { id: 'profile', label: 'Profile', icon: User },
+  { id: 'appearance', label: 'Appearance', icon: Sun },
+  { id: 'ai', label: 'AI Providers & Models', icon: Cpu },
+  { id: 'privacy', label: 'Privacy', icon: Shield },
+  { id: 'notifications', label: 'Notifications', icon: Bell },
+  { id: 'security', label: 'Security', icon: Lock },
+];
 
 const Profile = () => {
   const { user, updateUser } = useAuth();
+  const { theme, setTheme } = useTheme();
+  const [activeTab, setActiveTab] = useState('profile');
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
   const [loading, setLoading] = useState(false);
-  const [message, setMessage] = useState('');
+  const [message, setMessage] = useState(null);
   const [userStats, setUserStats] = useState(null);
+  const [aiCount, setAiCount] = useState(0);
+
+  const [prefs, setPrefs] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem('auralis_notif_prefs') || '{}');
+    } catch {
+      return { focusReminders: true, wellnessCheckins: true };
+    }
+  });
 
   useEffect(() => {
-    fetchProfile();
-  }, []);
+    axios
+      .get('/api/user/profile')
+      .then((res) => {
+        const u = res.data?.data?.user;
+        if (u) {
+          setName(u.name);
+          setEmail(u.email);
+          setUserStats(u);
+        }
+      })
+      .catch(() => {});
 
-  const fetchProfile = async () => {
-    try {
-      const response = await axios.get('/api/user/profile');
-      const userData = response.data.data.user;
-      setName(userData.name);
-      setEmail(userData.email);
-      setUserStats(userData);
-    } catch (error) {
-      console.error('Error fetching profile:', error);
-    }
-  };
+    axios
+      .get('/api/ai-providers')
+      .then((res) => setAiCount(res.data?.data?.providers?.length || 0))
+      .catch(() => {});
+  }, []);
 
   const handleUpdate = async (e) => {
     e.preventDefault();
     setLoading(true);
-    setMessage('');
-
+    setMessage(null);
     try {
       const response = await axios.put('/api/user/profile', { name });
       updateUser(response.data.data.user);
-      setMessage('Profile updated successfully!');
-      setTimeout(() => setMessage(''), 3000);
+      setMessage({ type: 'success', text: 'Profile updated successfully.' });
+      setTimeout(() => setMessage(null), 3000);
     } catch (error) {
-      setMessage(
-        error.response?.data?.message || 'Failed to update profile'
-      );
+      setMessage({ type: 'error', text: error.response?.data?.message || 'Failed to update profile.' });
     } finally {
       setLoading(false);
     }
   };
 
+  const togglePref = (key) => {
+    setPrefs((prev) => {
+      const next = { ...prev, [key]: !prev[key] };
+      localStorage.setItem('auralis_notif_prefs', JSON.stringify(next));
+      return next;
+    });
+  };
+
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen pb-20">
       <Navbar />
-      
-      <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <motion.div
-          initial={{ opacity: 0, y: -20 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="mb-8"
-        >
-          <h1 className="text-4xl font-bold mb-2">Profile & Settings</h1>
-          <p className="text-slate-400">Manage your account and preferences</p>
-        </motion.div>
 
-        <div className="grid md:grid-cols-3 gap-6">
-          {/* Profile Form */}
-          <motion.div
-            initial={{ opacity: 0, x: -20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="card md:col-span-2"
-          >
-            <h2 className="text-2xl font-bold mb-6">Account Information</h2>
+      <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 pt-8 space-y-8">
+        <PageHeader
+          eyebrow="System Preferences"
+          title="Settings"
+          subtitle="Manage your profile, theme, AI provider routing, privacy guarantees, and account security."
+        />
 
-            {message && (
-              <motion.div
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className={`mb-4 p-3 rounded-lg ${
-                  message.includes('successfully')
-                    ? 'bg-green-500/20 border border-green-500/50 text-green-400'
-                    : 'bg-red-500/20 border border-red-500/50 text-red-400'
-                }`}
-              >
-                {message}
-              </motion.div>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
+          {/* Settings Navigation */}
+          <aside className="md:col-span-3 space-y-1">
+            {TABS.map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`w-full flex items-center space-x-2.5 px-3 py-2 rounded-lg text-xs font-medium transition cursor-pointer ${
+                    active
+                      ? 'bg-white/[0.08] text-white border border-white/[0.08]'
+                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03]'
+                  }`}
+                >
+                  <Icon className={`w-4 h-4 ${active ? 'text-violet-400' : 'text-zinc-500'}`} />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
+          </aside>
+
+          {/* Settings Content */}
+          <section className="md:col-span-9">
+            {activeTab === 'profile' && (
+              <SurfaceCard className="p-6 space-y-6">
+                <div>
+                  <h2 className="text-base font-bold text-white">Profile Information</h2>
+                  <p className="text-xs text-zinc-400">Your personal identity and study totals stored in MySQL.</p>
+                </div>
+
+                {message && (
+                  <div
+                    className={`p-3 rounded-lg text-xs border flex items-center space-x-2 ${
+                      message.type === 'success'
+                        ? 'bg-emerald-950/50 border-emerald-500/40 text-emerald-300'
+                        : 'bg-rose-950/50 border-rose-500/40 text-rose-300'
+                    }`}
+                  >
+                    {message.type === 'success' ? <CheckCircle2 className="w-4 h-4" /> : <AlertCircle className="w-4 h-4" />}
+                    <span>{message.text}</span>
+                  </div>
+                )}
+
+                <form onSubmit={handleUpdate} className="space-y-4 max-w-md">
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">Display Name</label>
+                    <input type="text" value={name} onChange={(e) => setName(e.target.value)} className="input-field" required />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-medium text-zinc-300 mb-1.5">Email Address</label>
+                    <input type="email" value={email} disabled className="input-field opacity-60 cursor-not-allowed" />
+                  </div>
+                  <button type="submit" disabled={loading} className="btn-primary">
+                    {loading ? 'Saving...' : 'Save Changes'}
+                  </button>
+                </form>
+
+                {userStats && (
+                  <div className="pt-4 border-t border-white/[0.08] grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                    <div className="p-3 rounded-lg bg-zinc-950/60 border border-white/[0.06]">
+                      <span className="text-zinc-500">Total XP</span>
+                      <div className="text-lg font-bold font-mono text-white mt-0.5">{userStats.xp}</div>
+                    </div>
+                    <div className="p-3 rounded-lg bg-zinc-950/60 border border-white/[0.06]">
+                      <span className="text-zinc-500">Streak</span>
+                      <div className="text-lg font-bold font-mono text-white mt-0.5">{userStats.streak}d</div>
+                    </div>
+                    <div className="p-3 rounded-lg bg-zinc-950/60 border border-white/[0.06]">
+                      <span className="text-zinc-500">Sessions</span>
+                      <div className="text-lg font-bold font-mono text-white mt-0.5">{userStats.totalSessions}</div>
+                    </div>
+                    <div className="p-3 rounded-lg bg-zinc-950/60 border border-white/[0.06]">
+                      <span className="text-zinc-500">Minutes</span>
+                      <div className="text-lg font-bold font-mono text-white mt-0.5">{userStats.totalMinutes}</div>
+                    </div>
+                  </div>
+                )}
+              </SurfaceCard>
             )}
 
-            <form onSubmit={handleUpdate} className="space-y-6">
-              <div>
-                <label className="block text-sm font-medium mb-2">Name</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="input-field"
-                  required
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-medium mb-2">Email</label>
-                <input
-                  type="email"
-                  value={email}
-                  disabled
-                  className="input-field bg-slate-900/50 cursor-not-allowed"
-                />
-                <p className="text-xs text-slate-500 mt-1">
-                  Email cannot be changed
-                </p>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="btn-primary"
-              >
-                {loading ? 'Updating...' : 'Update Profile'}
-              </button>
-            </form>
-          </motion.div>
-
-          {/* Stats Card */}
-          <motion.div
-            initial={{ opacity: 0, x: 20 }}
-            animate={{ opacity: 1, x: 0 }}
-            className="space-y-6"
-          >
-            <div className="card">
-              <h3 className="text-xl font-bold mb-4">Your Stats</h3>
-              <div className="space-y-4">
+            {activeTab === 'appearance' && (
+              <SurfaceCard className="p-6 space-y-5">
                 <div>
-                  <div className="flex justify-between items-center mb-1">
-                    <span className="text-slate-400">XP</span>
-                    <span className="text-2xl font-bold">{userStats?.xp || 0}</span>
-                  </div>
-                  <div className="w-full bg-slate-700 rounded-full h-2">
-                    <div
-                      className="bg-gradient-to-r from-purple-600 to-blue-600 h-2 rounded-full"
-                      style={{
-                        width: `${Math.min(((userStats?.xp || 0) % 1000) / 10, 100)}%`,
-                      }}
-                    ></div>
-                  </div>
-                  <p className="text-xs text-slate-500 mt-1">
-                    {1000 - ((userStats?.xp || 0) % 1000)} XP to next level
-                  </p>
+                  <h2 className="text-base font-bold text-white">Appearance & Accessibility</h2>
+                  <p className="text-xs text-zinc-400">Choose your preferred surface theme. Reduced-motion OS preferences are respected automatically.</p>
                 </div>
 
-                <div className="pt-4 border-t border-slate-700">
-                  <div className="flex justify-between mb-2">
-                    <span className="text-slate-400">🔥 Streak</span>
-                    <span className="text-xl font-bold">
-                      {userStats?.streak || 0} days
-                    </span>
+                <div className="grid grid-cols-2 gap-4 max-w-md">
+                  <button
+                    type="button"
+                    onClick={() => setTheme('dark')}
+                    className={`p-4 rounded-xl border text-left space-y-2 cursor-pointer ${
+                      theme === 'dark' ? 'border-violet-500 bg-violet-500/10' : 'border-white/10 bg-zinc-950/50'
+                    }`}
+                  >
+                    <Moon className="w-4 h-4 text-violet-400" />
+                    <div className="text-xs font-bold text-white">Obsidian Dark</div>
+                    <div className="text-[11px] text-zinc-400">Deep charcoal command center</div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setTheme('light')}
+                    className={`p-4 rounded-xl border text-left space-y-2 cursor-pointer ${
+                      theme === 'light' ? 'border-violet-500 bg-violet-500/10' : 'border-white/10 bg-zinc-950/50'
+                    }`}
+                  >
+                    <Sun className="w-4 h-4 text-amber-400" />
+                    <div className="text-xs font-bold text-white">Studio Light</div>
+                    <div className="text-[11px] text-zinc-400">High-contrast daylight surface</div>
+                  </button>
+                </div>
+              </SurfaceCard>
+            )}
+
+            {activeTab === 'ai' && (
+              <SurfaceCard className="p-6 space-y-4">
+                <h2 className="text-base font-bold text-white">AI Providers & Model Routing</h2>
+                <p className="text-xs text-zinc-400">
+                  You currently have <span className="font-mono text-white">{aiCount}</span> registered AI provider(s). Configure NVIDIA Nemotron, Ollama, LM Studio, or OpenAI-compatible endpoints and task routing in the AI Model Manager.
+                </p>
+                <Link to="/ai-models" className="btn-primary inline-flex items-center space-x-2">
+                  <span>Open AI Model Manager</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </SurfaceCard>
+            )}
+
+            {activeTab === 'privacy' && (
+              <SurfaceCard className="p-6 space-y-3">
+                <h2 className="text-base font-bold text-white">Privacy & Computer Vision Policy</h2>
+                <ul className="space-y-2 text-xs text-zinc-300 leading-relaxed">
+                  <li>• Webcam frames are processed 100% locally in browser memory via MediaPipe Face Landmarker.</li>
+                  <li>• Raw video footage is never recorded, saved, or uploaded to any LLM.</li>
+                  <li>• Only explicit numeric Action Unit summaries are analyzed when you trigger temporal analysis.</li>
+                  <li>• SSRF protection blocks private metadata endpoints on provider registration.</li>
+                </ul>
+              </SurfaceCard>
+            )}
+
+            {activeTab === 'notifications' && (
+              <SurfaceCard className="p-6 space-y-4">
+                <h2 className="text-base font-bold text-white">Notifications</h2>
+                <label className="flex items-center justify-between p-3 rounded-lg bg-zinc-950/60 border border-white/[0.06] text-xs cursor-pointer">
+                  <span className="text-zinc-200">Focus session completion alerts</span>
+                  <input type="checkbox" checked={Boolean(prefs.focusReminders ?? true)} onChange={() => togglePref('focusReminders')} />
+                </label>
+                <label className="flex items-center justify-between p-3 rounded-lg bg-zinc-950/60 border border-white/[0.06] text-xs cursor-pointer">
+                  <span className="text-zinc-200">Wellness reflection reminders</span>
+                  <input type="checkbox" checked={Boolean(prefs.wellnessCheckins ?? true)} onChange={() => togglePref('wellnessCheckins')} />
+                </label>
+              </SurfaceCard>
+            )}
+
+            {activeTab === 'security' && (
+              <SurfaceCard className="p-6 space-y-3">
+                <h2 className="text-base font-bold text-white">Account Security</h2>
+                <div className="p-3 rounded-lg bg-zinc-950/60 border border-white/[0.06] text-xs space-y-1">
+                  <div className="flex justify-between">
+                    <span className="text-zinc-400">Authentication</span>
+                    <span className="text-emerald-400 font-mono">JWT Bearer + bcrypt (12 rounds)</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-zinc-400">API Credential Vault</span>
+                    <span className="text-emerald-400 font-mono">AES-256-GCM Encrypted</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-zinc-400">Email Verification</span>
+                    <span className="text-zinc-200 font-mono">{user?.isVerified ? 'Verified' : 'Pending OTP'}</span>
                   </div>
                 </div>
-
-                <div className="pt-4 border-t border-slate-700">
-                  <div className="flex justify-between mb-2">
-                    <span className="text-slate-400">📊 Sessions</span>
-                    <span className="text-xl font-bold">
-                      {userStats?.totalSessions || 0}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="pt-4 border-t border-slate-700">
-                  <div className="flex justify-between mb-2">
-                    <span className="text-slate-400">⏱️ Total Time</span>
-                    <span className="text-xl font-bold">
-                      {userStats?.totalMinutes || 0} min
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* Account Info */}
-            <div className="card">
-              <h3 className="text-xl font-bold mb-4">Account</h3>
-              <div className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Member since</span>
-                  <span className="text-slate-300">
-                    {userStats?.createdAt
-                      ? new Date(userStats.createdAt).toLocaleDateString()
-                      : 'N/A'}
-                  </span>
-                </div>
-                <div className="flex justify-between">
-                  <span className="text-slate-400">Last active</span>
-                  <span className="text-slate-300">
-                    {userStats?.lastActiveDate
-                      ? new Date(userStats.lastActiveDate).toLocaleDateString()
-                      : 'Today'}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </motion.div>
+              </SurfaceCard>
+            )}
+          </section>
         </div>
-      </div>
+      </main>
     </div>
   );
 };

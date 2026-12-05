@@ -1,120 +1,498 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import User from '../models/User.js';
+import AuthOtp from '../models/AuthOtp.js';
+import {
+  isValidEmail,
+  generateOtp,
+  getOtpExpiry,
+  isOtpExpired,
+  canResendOtp,
+  resendCooldownRemainingSec,
+  hashOtp,
+  verifyOtpHash,
+  generateResetToken,
+  hashResetToken,
+  verifyResetTokenHash,
+  MAX_OTP_ATTEMPTS,
+  OTP_TTL_MINUTES,
+  RESEND_COOLDOWN_SECONDS,
+} from '../services/otpService.js';
+import { sendOtpEmail, isSmtpConfigured } from '../services/emailService.js';
+import { protect } from '../middleware/auth.js';
+import { authLimiter } from '../middleware/security.js';
+import { rateLimitResend } from '../middleware/rateLimitResend.js';
 
 const router = express.Router();
 
-// Generate JWT Token
-const generateToken = (userId) => {
-  return jwt.sign({ userId }, process.env.JWT_SECRET, {
-    expiresIn: '30d',
-  });
+const validatePasswordStrength = (password) => {
+  if (!password || typeof password !== 'string') {
+    return { valid: false, message: 'Password is required' };
+  }
+  if (password.length < 8) {
+    return { valid: false, message: 'Password must be at least 8 characters long' };
+  }
+  if (!/[a-zA-Z]/.test(password) || !/[0-9]/.test(password)) {
+    return { valid: false, message: 'Password must contain at least one letter and one number' };
+  }
+  return { valid: true };
 };
 
-// @route   POST /api/auth/signup
-// @desc    Register a new user
-// @access  Public
-router.post('/signup', async (req, res) => {
-  try {
-    const { name, email, password } = req.body;
+const getJwtSecret = () => {
+  const secret = process.env.JWT_SECRET;
+  if (!secret) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('JWT_SECRET must be set in production.');
+    }
+    return 'mindmirror-super-secret-jwt-key-2026';
+  }
+  return secret;
+};
 
-    // Validation
-    if (!name || !email || !password) {
+const generateToken = (userId) => {
+  const secret = getJwtSecret();
+  const expiresIn = process.env.JWT_EXPIRES_IN || '7d';
+  return jwt.sign({ userId }, secret, { expiresIn });
+};
+
+const formatUser = (user) => ({
+  id: user._id ?? user.id,
+  name: user.name,
+  email: user.email,
+  xp: user.xp || 0,
+  streak: user.streak || 0,
+  totalSessions: user.totalSessions || 0,
+  totalMinutes: user.totalMinutes || 0,
+  currentMood: user.currentMood || 'calm',
+  isVerified: Boolean(user.isVerified),
+});
+
+const issueAndSendOtp = async ({ user, email, name, purpose }) => {
+  if (!isSmtpConfigured()) {
+    const err = new Error(
+      'Email verification service is not configured on this server. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM.'
+    );
+    err.statusCode = 503;
+    throw err;
+  }
+
+  await AuthOtp.invalidateActive(email, purpose);
+
+  const otp = generateOtp();
+  const otpRecord = await AuthOtp.create({
+    userId: user._id ?? user.id,
+    email,
+    purpose,
+    otpHash: hashOtp(email, purpose, otp),
+    attempts: 0,
+    expiresAt: getOtpExpiry(),
+  });
+
+  try {
+    await sendOtpEmail({ to: email, name, otp, purpose });
+  } catch (deliveryErr) {
+    otpRecord.invalidatedAt = new Date();
+    await otpRecord.save();
+    const err = new Error('Unable to deliver verification email. Please verify SMTP settings and try again.');
+    err.statusCode = 503;
+    err.cause = deliveryErr;
+    throw err;
+  }
+};
+
+const validateOtpRecord = async ({ email, otp, purpose }) => {
+  const cleanOtp = String(otp || '').trim();
+  if (!/^\d{6}$/.test(cleanOtp)) {
+    return { ok: false, status: 400, message: 'Please enter a valid 6-digit verification code.' };
+  }
+
+  const record = await AuthOtp.findOne({
+    email,
+    purpose,
+    consumedAt: null,
+    invalidatedAt: null,
+  }).sort({ createdAt: -1 });
+
+  if (!record) {
+    return {
+      ok: false,
+      status: 400,
+      message: 'No active verification code found. Please request a new code.',
+    };
+  }
+
+  if (isOtpExpired(record.expiresAt)) {
+    record.invalidatedAt = new Date();
+    await record.save();
+    return {
+      ok: false,
+      status: 400,
+      code: 'OTP_EXPIRED',
+      message: 'Verification code has expired. Please request a new code.',
+    };
+  }
+
+  if (record.attempts >= MAX_OTP_ATTEMPTS) {
+    record.invalidatedAt = new Date();
+    await record.save();
+    return {
+      ok: false,
+      status: 429,
+      code: 'OTP_MAX_ATTEMPTS',
+      message: 'Too many invalid attempts. Please request a new verification code.',
+    };
+  }
+
+  if (!verifyOtpHash(email, purpose, cleanOtp, record.otpHash)) {
+    record.attempts += 1;
+    const exhausted = record.attempts >= MAX_OTP_ATTEMPTS;
+    if (exhausted) {
+      record.invalidatedAt = new Date();
+    }
+    await record.save();
+
+    const remaining = Math.max(0, MAX_OTP_ATTEMPTS - record.attempts);
+    return {
+      ok: false,
+      status: exhausted ? 429 : 400,
+      code: exhausted ? 'OTP_MAX_ATTEMPTS' : 'OTP_INVALID',
+      message: exhausted
+        ? 'Maximum verification attempts exceeded. Please request a new code.'
+        : `Incorrect verification code. ${remaining} attempt${remaining === 1 ? '' : 's'} remaining.`,
+    };
+  }
+
+  return { ok: true, record };
+};
+
+/**
+ * @route   POST /api/auth/register (or /signup)
+ * @desc    Create unverified registration & send 6-digit Email OTP
+ * @access  Public
+ */
+const registerHandler = async (req, res) => {
+  try {
+    const { name, email, password } = req.body || {};
+    const normalizedEmail = String(email || '').trim().toLowerCase();
+    const trimmedName = String(name || '').trim();
+
+    if (!trimmedName || !normalizedEmail || !password) {
       return res.status(400).json({
         success: false,
         message: 'Please provide name, email, and password',
       });
     }
 
-    // Check if user exists
-    const existingUser = await User.findOne({ email });
-    if (existingUser) {
+    if (trimmedName.length < 2 || trimmedName.length > 50) {
       return res.status(400).json({
         success: false,
-        message: 'User already exists with this email',
+        message: 'Name must be between 2 and 50 characters',
       });
     }
 
-    // Create user
-    const user = await User.create({
-      name,
-      email,
-      password,
+    if (!isValidEmail(normalizedEmail)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide a valid email address',
+      });
+    }
+
+    const passwordCheck = validatePasswordStrength(password);
+    if (!passwordCheck.valid) {
+      return res.status(400).json({
+        success: false,
+        message: passwordCheck.message,
+      });
+    }
+
+    const existingUser = await User.findOne({ email: normalizedEmail });
+
+    if (existingUser?.isVerified) {
+      return res.status(409).json({
+        success: false,
+        message: 'An account with this email already exists',
+      });
+    }
+
+    if (existingUser && !canResendOtp(existingUser.otpLastSentAt)) {
+      const retryAfterSec = resendCooldownRemainingSec(existingUser.otpLastSentAt);
+      return res.status(429).json({
+        success: false,
+        code: 'RESEND_COOLDOWN',
+        retryAfterSec,
+        message: `Please wait ${retryAfterSec}s before requesting another verification code.`,
+      });
+    }
+
+    let user;
+    if (existingUser) {
+      existingUser.name = trimmedName;
+      existingUser.password = password;
+      existingUser.isVerified = false;
+      existingUser.otp = null;
+      existingUser.otpExpires = null;
+      existingUser.otpLastSentAt = new Date();
+      user = await existingUser.save();
+    } else {
+      user = await User.create({
+        name: trimmedName,
+        email: normalizedEmail,
+        password,
+        isVerified: false,
+        otp: null,
+        otpExpires: null,
+        otpLastSentAt: new Date(),
+      });
+    }
+
+    await issueAndSendOtp({
+      user,
+      email: normalizedEmail,
+      name: trimmedName,
+      purpose: 'email_verification',
     });
 
-    // Generate token
-    const token = generateToken(user._id);
-
-    res.status(201).json({
+    return res.status(201).json({
       success: true,
-      message: 'User created successfully',
+      requiresVerification: true,
+      message: 'Verification code sent to your email. Please verify to complete registration.',
       data: {
-        token,
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          xp: user.xp,
-          streak: user.streak,
-        },
+        email: normalizedEmail,
+        expiresInSeconds: OTP_TTL_MINUTES * 60,
+        resendCooldownSeconds: RESEND_COOLDOWN_SECONDS,
       },
     });
   } catch (error) {
+    console.error('Register error:', error);
+    if (error?.statusCode === 503) {
+      return res.status(503).json({
+        success: false,
+        message: error.message,
+      });
+    }
+    if (error?.name === 'SequelizeUniqueConstraintError') {
+      return res.status(409).json({
+        success: false,
+        message: 'An account with this email already exists',
+      });
+    }
+    const errCode = error?.parent?.code || error?.code;
+    if (
+      String(error?.name || '').startsWith('SequelizeConnection') ||
+      ['ECONNREFUSED', 'ETIMEDOUT', 'PROTOCOL_CONNECTION_LOST'].includes(errCode)
+    ) {
+      return res.status(503).json({
+        success: false,
+        message: 'Database service is unavailable. Please try again shortly.',
+      });
+    }
     res.status(500).json({
       success: false,
-      message: error.message || 'Server error during signup',
+      message: 'Registration failed due to an unexpected server error. Please try again.',
+    });
+  }
+};
+
+/**
+ * @route   POST /api/auth/verify-otp
+ * @desc    Verify registration Email OTP and activate account
+ * @access  Public
+ */
+router.post('/verify-otp', authLimiter, async (req, res) => {
+  try {
+    const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
+    const otp = req.body?.otp;
+
+    if (!isValidEmail(normalizedEmail)) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
+    }
+
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user) {
+      return res.status(400).json({ success: false, message: 'Invalid verification request.' });
+    }
+
+    if (user.isVerified) {
+      return res.json({
+        success: true,
+        message: 'Email is already verified. You can sign in.',
+      });
+    }
+
+    const validation = await validateOtpRecord({
+      email: normalizedEmail,
+      otp,
+      purpose: 'email_verification',
+    });
+
+    if (!validation.ok) {
+      return res.status(validation.status).json({
+        success: false,
+        code: validation.code,
+        message: validation.message,
+      });
+    }
+
+    validation.record.consumedAt = new Date();
+    await validation.record.save();
+
+    user.isVerified = true;
+    user.otp = null;
+    user.otpExpires = null;
+    await user.save();
+
+    res.json({
+      success: true,
+      message: 'Email verified successfully. You can now sign in.',
+    });
+  } catch (error) {
+    console.error('Verify OTP error:', error);
+    res.status(500).json({ success: false, message: 'Unable to verify code. Please try again.' });
+  }
+});
+
+/**
+ * @route   POST /api/auth/resend-otp
+ * @desc    Resend verification or password-reset OTP with 60s cooldown
+ * @access  Public
+ */
+router.post('/resend-otp', authLimiter, rateLimitResend, async (req, res) => {
+  try {
+    const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
+    const purpose = req.body?.purpose === 'password_reset' ? 'password_reset' : 'email_verification';
+
+    if (!isValidEmail(normalizedEmail)) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
+    }
+
+    const user = await User.findOne({ email: normalizedEmail });
+
+    if (purpose === 'password_reset') {
+      if (!isSmtpConfigured()) {
+        return res.status(503).json({
+          success: false,
+          message: 'Email delivery is not configured on this server.',
+        });
+      }
+      if (user && user.isVerified) {
+        if (!canResendOtp(user.otpLastSentAt)) {
+          const retryAfterSec = resendCooldownRemainingSec(user.otpLastSentAt);
+          return res.status(429).json({
+            success: false,
+            code: 'RESEND_COOLDOWN',
+            retryAfterSec,
+            message: `Please wait ${retryAfterSec}s before requesting another code.`,
+          });
+        }
+        user.otpLastSentAt = new Date();
+        await user.save();
+        await issueAndSendOtp({ user, email: normalizedEmail, name: user.name, purpose: 'password_reset' });
+      }
+      return res.json({
+        success: true,
+        message: 'If an account with that email exists, a reset code has been sent.',
+        data: { resendCooldownSeconds: RESEND_COOLDOWN_SECONDS },
+      });
+    }
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'No pending registration found for this email.' });
+    }
+    if (user.isVerified) {
+      return res.status(400).json({ success: false, message: 'This email is already verified. Please sign in.' });
+    }
+    if (!canResendOtp(user.otpLastSentAt)) {
+      const retryAfterSec = resendCooldownRemainingSec(user.otpLastSentAt);
+      return res.status(429).json({
+        success: false,
+        code: 'RESEND_COOLDOWN',
+        retryAfterSec,
+        message: `Please wait ${retryAfterSec}s before requesting another verification code.`,
+      });
+    }
+
+    user.otpLastSentAt = new Date();
+    await user.save();
+    await issueAndSendOtp({ user, email: normalizedEmail, name: user.name, purpose: 'email_verification' });
+
+    res.json({
+      success: true,
+      message: 'A new verification code has been sent to your email.',
+      data: {
+        expiresInSeconds: OTP_TTL_MINUTES * 60,
+        resendCooldownSeconds: RESEND_COOLDOWN_SECONDS,
+      },
+    });
+  } catch (error) {
+    console.error('Resend OTP error:', error);
+    res.status(error?.statusCode || 500).json({
+      success: false,
+      message: error.message || 'Failed to resend verification code.',
     });
   }
 });
 
-// @route   POST /api/auth/login
-// @desc    Login user
-// @access  Public
-router.post('/login', async (req, res) => {
+/**
+ * @route   POST /api/auth/login
+ * @desc    Authenticate verified user & issue JWT
+ * @access  Public
+ */
+const loginHandler = async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const { email, password } = req.body || {};
+    const normalizedEmail = String(email || '').trim().toLowerCase();
 
-    // Validation
-    if (!email || !password) {
+    if (!normalizedEmail || !password) {
       return res.status(400).json({
         success: false,
         message: 'Please provide email and password',
       });
     }
 
-    // Find user
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(401).json({
+    if (!isValidEmail(normalizedEmail)) {
+      return res.status(400).json({
         success: false,
-        message: 'Invalid credentials',
+        message: 'Please provide a valid email address',
       });
     }
 
-    // Check password
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid email or password',
+      });
+    }
+
     const isMatch = await user.comparePassword(password);
     if (!isMatch) {
       return res.status(401).json({
         success: false,
-        message: 'Invalid credentials',
+        message: 'Invalid email or password',
       });
     }
 
-    // Update streak if user was active today
+    if (!user.isVerified) {
+      return res.status(403).json({
+        success: false,
+        code: 'EMAIL_NOT_VERIFIED',
+        requiresVerification: true,
+        email: user.email,
+        message: 'Please verify your email address before signing in.',
+      });
+    }
+
     const today = new Date();
     today.setHours(0, 0, 0, 0);
-    const lastActive = user.lastActiveDate
-      ? new Date(user.lastActiveDate)
-      : null;
+    const lastActive = user.lastActiveDate ? new Date(user.lastActiveDate) : null;
     lastActive?.setHours(0, 0, 0, 0);
 
     if (!lastActive || lastActive.getTime() !== today.getTime()) {
-      // Check if yesterday
       const yesterday = new Date(today);
       yesterday.setDate(yesterday.getDate() - 1);
 
       if (lastActive && lastActive.getTime() === yesterday.getTime()) {
-        user.streak += 1;
+        user.streak = (user.streak || 0) + 1;
       } else {
         user.streak = 1;
       }
@@ -122,31 +500,210 @@ router.post('/login', async (req, res) => {
       await user.save();
     }
 
-    // Generate token
-    const token = generateToken(user._id);
+    const token = generateToken(user._id ?? user.id);
 
     res.json({
       success: true,
       message: 'Login successful',
       data: {
         token,
-        user: {
-          id: user._id,
-          name: user.name,
-          email: user.email,
-          xp: user.xp,
-          streak: user.streak,
-          totalSessions: user.totalSessions,
-          totalMinutes: user.totalMinutes,
-        },
+        user: formatUser(user),
       },
     });
   } catch (error) {
+    console.error('Login error:', error);
     res.status(500).json({
       success: false,
-      message: error.message || 'Server error during login',
+      message: 'Server error during login',
+    });
+  }
+};
+
+/**
+ * @route   POST /api/auth/forgot-password
+ * @desc    Send password reset OTP to registered accounts (generic response prevents enumeration)
+ * @access  Public
+ */
+router.post('/forgot-password', authLimiter, rateLimitResend, async (req, res) => {
+  try {
+    const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
+    if (!isValidEmail(normalizedEmail)) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
+    }
+
+    if (!isSmtpConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message: 'Email delivery is not configured on this server.',
+      });
+    }
+
+    const user = await User.findOne({ email: normalizedEmail });
+    if (user && canResendOtp(user.otpLastSentAt)) {
+      user.otpLastSentAt = new Date();
+      await user.save();
+      await issueAndSendOtp({
+        user,
+        email: normalizedEmail,
+        name: user.name,
+        purpose: 'password_reset',
+      });
+    }
+
+    res.json({
+      success: true,
+      message: 'If an account with that email exists, a password reset code has been sent.',
+      data: { resendCooldownSeconds: RESEND_COOLDOWN_SECONDS },
+    });
+  } catch (error) {
+    console.error('Forgot password error:', error);
+    res.status(error?.statusCode || 500).json({
+      success: false,
+      message: error.message || 'Unable to process password reset request.',
     });
   }
 });
+
+/**
+ * @route   POST /api/auth/verify-reset-otp
+ * @desc    Verify password reset OTP and issue a single-use reset token
+ * @access  Public
+ */
+router.post('/verify-reset-otp', authLimiter, async (req, res) => {
+  try {
+    const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
+    const otp = req.body?.otp;
+
+    if (!isValidEmail(normalizedEmail)) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
+    }
+
+    const validation = await validateOtpRecord({
+      email: normalizedEmail,
+      otp,
+      purpose: 'password_reset',
+    });
+
+    if (!validation.ok) {
+      return res.status(validation.status).json({
+        success: false,
+        code: validation.code,
+        message: validation.message,
+      });
+    }
+
+    const resetToken = generateResetToken();
+    validation.record.resetTokenHash = hashResetToken(resetToken);
+    await validation.record.save();
+
+    res.json({
+      success: true,
+      message: 'Reset code verified. You may now set a new password.',
+      data: { resetToken },
+    });
+  } catch (error) {
+    console.error('Verify reset OTP error:', error);
+    res.status(500).json({ success: false, message: 'Unable to verify reset code.' });
+  }
+});
+
+/**
+ * @route   POST /api/auth/reset-password
+ * @desc    Reset password with verified single-use reset token and invalidate tokens
+ * @access  Public
+ */
+router.post('/reset-password', authLimiter, async (req, res) => {
+  try {
+    const normalizedEmail = String(req.body?.email || '').trim().toLowerCase();
+    const resetToken = String(req.body?.resetToken || '').trim();
+    const newPassword = req.body?.newPassword;
+
+    if (!isValidEmail(normalizedEmail) || !resetToken) {
+      return res.status(400).json({ success: false, message: 'Valid email and reset verification are required.' });
+    }
+
+    const passwordCheck = validatePasswordStrength(newPassword);
+    if (!passwordCheck.valid) {
+      return res.status(400).json({ success: false, message: passwordCheck.message });
+    }
+
+    const record = await AuthOtp.findOne({
+      email: normalizedEmail,
+      purpose: 'password_reset',
+      consumedAt: null,
+      invalidatedAt: null,
+    }).sort({ createdAt: -1 });
+
+    if (!record || !record.resetTokenHash || isOtpExpired(record.expiresAt)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Reset session has expired or is invalid. Please request a new reset code.',
+      });
+    }
+
+    if (!verifyResetTokenHash(resetToken, record.resetTokenHash)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid reset token. Please verify your reset code again.',
+      });
+    }
+
+    const user = await User.findOne({ email: normalizedEmail });
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'Account not found.' });
+    }
+
+    user.password = newPassword;
+    user.passwordChangedAt = new Date();
+    user.isVerified = true;
+    await user.save();
+
+    record.consumedAt = new Date();
+    await record.save();
+    await AuthOtp.invalidateActive(normalizedEmail, 'password_reset');
+
+    res.json({
+      success: true,
+      message: 'Password updated successfully. Please sign in with your new password.',
+    });
+  } catch (error) {
+    console.error('Reset password error:', error);
+    res.status(500).json({ success: false, message: 'Unable to reset password.' });
+  }
+});
+
+/**
+ * @route   GET /api/auth/me
+ * @desc    Get authenticated user session details
+ * @access  Private
+ */
+router.get('/me', protect, async (req, res) => {
+  try {
+    res.json({
+      success: true,
+      data: {
+        user: formatUser(req.user),
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+});
+
+/**
+ * @route   POST /api/auth/logout
+ * @desc    Client logout hook
+ * @access  Public
+ */
+router.post('/logout', (_req, res) => {
+  res.json({
+    success: true,
+    message: 'Logged out successfully',
+  });
+});
+
+router.post('/register', authLimiter, registerHandler);
+router.post('/signup', authLimiter, registerHandler);
+router.post('/login', authLimiter, loginHandler);
 
 export default router;

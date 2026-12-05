@@ -41,7 +41,18 @@ router.get('/mood-summary', protect, async (req, res) => {
       moodFrequency[m.mood] = (moodFrequency[m.mood] || 0) + 1;
     });
 
-    const moodScores = { happy: 9, calm: 7, focused: 8, neutral: 5, anxious: 4, stressed: 3, sad: 2 };
+    const moodScores = {
+      happy: 9,
+      excited: 9,
+      calm: 7,
+      focused: 8,
+      neutral: 5,
+      tired: 4,
+      anxious: 3,
+      stressed: 2,
+      sad: 2,
+      overwhelmed: 1,
+    };
     const avgMood =
       moods.length > 0
         ? moods.reduce((s, m) => s + (moodScores[m.mood] || 5), 0) / moods.length

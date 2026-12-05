@@ -1,0 +1,23 @@
+User-agent: *
+Allow: /
+Allow: /login
+Allow: /signup
+Disallow: /verify-otp
+Disallow: /dashboard
+Disallow: /analytics
+Disallow: /mood
+Disallow: /mood-analytics
+Disallow: /profile
+Disallow: /focus
+Disallow: /journal
+Disallow: /chat
+Disallow: /voice
+Disallow: /achievements
+Disallow: /sleep
+Disallow: /study
+Disallow: /ai-models
+Disallow: /planner
+Disallow: /environments
+Disallow: /api/
+
+Sitemap: https://auralis.ai/sitemap.xml

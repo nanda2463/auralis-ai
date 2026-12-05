@@ -1,0 +1,109 @@
+import nodemailer from 'nodemailer';
+import { OTP_TTL_MINUTES } from './otpService.js';
+
+let smtpTransport = null;
+
+const escapeHtml = (value) =>
+  String(value || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const buildAuralisOtpHtml = ({ name, otp, purpose }) => {
+  const isReset = purpose === 'password_reset';
+  const heading = isReset ? 'Reset your Auralis AI password' : 'Verify your Auralis AI account';
+  const intro = isReset
+    ? 'We received a request to reset the password for your Auralis AI workspace.'
+    : 'Use the one-time verification code below to complete your Auralis AI registration.';
+  const warning = isReset
+    ? 'If you did not request a password reset, please ignore this email and ensure your account password remains secure.'
+    : 'If you did not create an Auralis AI account, you can safely ignore this email.';
+
+  return `
+    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; max-width: 520px; margin: 0 auto; padding: 32px 24px; background: #0f172a; color: #f8fafc; border-radius: 16px; border: 1px solid #334155;">
+      <div style="margin-bottom: 20px;">
+        <span style="display: inline-block; font-size: 13px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #a78bfa;">
+          Auralis AI Security
+        </span>
+      </div>
+      <h2 style="margin: 0 0 12px; font-size: 22px; color: #ffffff;">${heading}</h2>
+      <p style="margin: 0 0 12px; font-size: 15px; color: #cbd5e1;">Hi ${escapeHtml(name || 'there')},</p>
+      <p style="margin: 0 0 24px; font-size: 15px; line-height: 1.5; color: #cbd5e1;">${intro}</p>
+      <div style="background: #1e293b; border: 1px solid #475569; border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 24px;">
+        <div style="font-size: 34px; font-weight: 800; letter-spacing: 10px; color: #38bdf8; font-family: monospace;">
+          ${escapeHtml(otp)}
+        </div>
+      </div>
+      <p style="margin: 0 0 16px; font-size: 14px; color: #e2e8f0;">
+        This code expires in <strong>${OTP_TTL_MINUTES} minutes</strong> and can only be used once.
+      </p>
+      <p style="margin: 0; font-size: 13px; line-height: 1.5; color: #94a3b8; border-top: 1px solid #334155; padding-top: 16px;">
+        <strong>Security Notice:</strong> ${warning} Never share this code with anyone.
+      </p>
+    </div>
+  `;
+};
+
+const getSmtpConfig = () => {
+  const host = process.env.SMTP_HOST?.trim();
+  const port = Number(process.env.SMTP_PORT || 587);
+  const user = process.env.SMTP_USER?.trim();
+  const pass = String(process.env.SMTP_PASS || '').trim();
+  const from = process.env.SMTP_FROM?.trim() || (user ? `Auralis AI <${user}>` : '');
+  const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+
+  return { host, port, user, pass, from, secure };
+};
+
+export const isSmtpConfigured = () => {
+  const { host, user, pass } = getSmtpConfig();
+  return Boolean(host && user && pass);
+};
+
+export const isRealEmailConfigured = () => isSmtpConfigured();
+
+const getSmtpTransport = () => {
+  const { host, port, user, pass, secure } = getSmtpConfig();
+  if (!host || !user || !pass) {
+    throw new Error(
+      'Email delivery is not configured on the server. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM.'
+    );
+  }
+  if (!smtpTransport) {
+    smtpTransport = nodemailer.createTransport({
+      host,
+      port,
+      secure,
+      auth: { user, pass },
+    });
+  }
+  return smtpTransport;
+};
+
+export const sendOtpEmail = async ({ to, name, otp, purpose = 'email_verification' }) => {
+  if (!isSmtpConfigured()) {
+    throw new Error(
+      'SMTP email delivery is not configured. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM on the backend.'
+    );
+  }
+
+  const transport = getSmtpTransport();
+  const { from } = getSmtpConfig();
+  const recipient = String(to).trim().toLowerCase();
+  const subject =
+    purpose === 'password_reset'
+      ? 'Auralis AI — Password Reset Verification Code'
+      : 'Auralis AI — Verify Your Email Address';
+
+  await transport.sendMail({
+    from,
+    to: recipient,
+    subject,
+    html: buildAuralisOtpHtml({ name, otp, purpose }),
+  });
+
+  console.log(`[email] ${purpose} email delivered to ${recipient}`);
+  return { deliveredVia: 'smtp' };
+};
