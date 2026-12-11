@@ -1,217 +1,79 @@
 import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
-const STATE_CONFIGS = {
+const STATE_PALETTES = {
   idle: {
-    deepColor: [0.02, 0.08, 0.26],      // Abyssal sapphire interior
-    midColor: [0.07, 0.42, 0.92],       // Electric blue
-    plasmaColor: [0.18, 0.86, 0.98],    // Rich cyan
-    rimColor: [0.68, 0.94, 1.0],        // Ice blue specular/rim
-    glowColor: [0.10, 0.62, 0.96],
-    flowSpeed: 0.36,
-    breathSpeed: 1.05,
-    breathAmp: 0.016,
-    intensity: 1.0,
-    particleSpeed: 0.1,
+    cyan: [0.14, 0.85, 0.98],
+    violet: [0.58, 0.32, 0.98],
+    coreSpeed: 0.65,
+    spinSpeed: 0.24,
+    pulseAmp: 0.025,
+    emissiveInt: 1.15,
   },
   thinking: {
-    deepColor: [0.03, 0.11, 0.34],
-    midColor: [0.10, 0.50, 0.98],
-    plasmaColor: [0.26, 0.92, 1.0],
-    rimColor: [0.78, 0.96, 1.0],
-    glowColor: [0.16, 0.76, 1.0],
-    flowSpeed: 0.85,
-    breathSpeed: 1.85,
-    breathAmp: 0.028,
-    intensity: 1.25,
-    particleSpeed: 0.24,
+    cyan: [0.22, 0.92, 1.0],
+    violet: [0.68, 0.36, 1.0],
+    coreSpeed: 1.45,
+    spinSpeed: 0.55,
+    pulseAmp: 0.045,
+    emissiveInt: 1.55,
   },
   processing: {
-    deepColor: [0.03, 0.11, 0.34],
-    midColor: [0.10, 0.50, 0.98],
-    plasmaColor: [0.26, 0.92, 1.0],
-    rimColor: [0.78, 0.96, 1.0],
-    glowColor: [0.16, 0.76, 1.0],
-    flowSpeed: 0.85,
-    breathSpeed: 1.85,
-    breathAmp: 0.028,
-    intensity: 1.25,
-    particleSpeed: 0.24,
+    cyan: [0.22, 0.92, 1.0],
+    violet: [0.68, 0.36, 1.0],
+    coreSpeed: 1.45,
+    spinSpeed: 0.55,
+    pulseAmp: 0.045,
+    emissiveInt: 1.55,
   },
   active_study: {
-    deepColor: [0.02, 0.10, 0.30],
-    midColor: [0.09, 0.46, 0.95],
-    plasmaColor: [0.22, 0.88, 0.99],
-    rimColor: [0.72, 0.95, 1.0],
-    glowColor: [0.14, 0.70, 0.98],
-    flowSpeed: 0.58,
-    breathSpeed: 1.35,
-    breathAmp: 0.022,
-    intensity: 1.12,
-    particleSpeed: 0.16,
+    cyan: [0.18, 0.88, 1.0],
+    violet: [0.54, 0.38, 0.98],
+    coreSpeed: 0.95,
+    spinSpeed: 0.35,
+    pulseAmp: 0.032,
+    emissiveInt: 1.3,
   },
   generating: {
-    deepColor: [0.03, 0.14, 0.38],
-    midColor: [0.12, 0.56, 1.0],
-    plasmaColor: [0.34, 0.96, 1.0],
-    rimColor: [0.84, 0.98, 1.0],
-    glowColor: [0.22, 0.84, 1.0],
-    flowSpeed: 1.15,
-    breathSpeed: 2.2,
-    breathAmp: 0.032,
-    intensity: 1.38,
-    particleSpeed: 0.3,
+    cyan: [0.30, 0.96, 1.0],
+    violet: [0.72, 0.42, 1.0],
+    coreSpeed: 1.8,
+    spinSpeed: 0.72,
+    pulseAmp: 0.055,
+    emissiveInt: 1.75,
   },
   ai_response: {
-    deepColor: [0.03, 0.14, 0.38],
-    midColor: [0.12, 0.56, 1.0],
-    plasmaColor: [0.34, 0.96, 1.0],
-    rimColor: [0.84, 0.98, 1.0],
-    glowColor: [0.22, 0.84, 1.0],
-    flowSpeed: 1.05,
-    breathSpeed: 2.05,
-    breathAmp: 0.03,
-    intensity: 1.32,
-    particleSpeed: 0.28,
+    cyan: [0.30, 0.96, 1.0],
+    violet: [0.72, 0.42, 1.0],
+    coreSpeed: 1.7,
+    spinSpeed: 0.65,
+    pulseAmp: 0.05,
+    emissiveInt: 1.65,
   },
   focus_session: {
-    deepColor: [0.02, 0.08, 0.24],
-    midColor: [0.06, 0.38, 0.86],
-    plasmaColor: [0.16, 0.80, 0.94],
-    rimColor: [0.62, 0.90, 0.98],
-    glowColor: [0.09, 0.56, 0.90],
-    flowSpeed: 0.28,
-    breathSpeed: 0.85,
-    breathAmp: 0.014,
-    intensity: 0.92,
-    particleSpeed: 0.08,
+    cyan: [0.12, 0.78, 0.94],
+    violet: [0.46, 0.34, 0.90],
+    coreSpeed: 0.45,
+    spinSpeed: 0.16,
+    pulseAmp: 0.018,
+    emissiveInt: 1.0,
   },
   error: {
-    deepColor: [0.08, 0.08, 0.20],
-    midColor: [0.26, 0.24, 0.48],
-    plasmaColor: [0.76, 0.52, 0.42],
-    rimColor: [0.68, 0.78, 0.92],
-    glowColor: [0.46, 0.38, 0.48],
-    flowSpeed: 0.42,
-    breathSpeed: 1.0,
-    breathAmp: 0.015,
-    intensity: 0.95,
-    particleSpeed: 0.09,
+    cyan: [0.55, 0.68, 0.88],
+    violet: [0.85, 0.46, 0.42],
+    coreSpeed: 0.7,
+    spinSpeed: 0.2,
+    pulseAmp: 0.02,
+    emissiveInt: 1.05,
   },
 };
 
-// 3D Simplex-like gradient noise + domain-warped FBM for volumetric plasma currents
-const PLASMA_SPHERE_VERTEX = `
-  uniform float uTime;
-  uniform float uBreathAmp;
+const PLASMA_CORE_VERTEX = `
+  varying vec3 vNormal;
+  varying vec3 vViewPos;
   varying vec3 vObjPos;
-  varying vec3 vNormal;
-  varying vec3 vViewPos;
-
   void main() {
-    float organic = sin(position.x * 2.1 + uTime * 1.1) *
-                    cos(position.y * 2.3 - uTime * 0.9) *
-                    sin(position.z * 2.0 + uTime * 0.8) * uBreathAmp * 0.55;
-    vec3 displaced = position + normal * organic;
-    vObjPos = displaced;
-    vec4 mvPos = modelViewMatrix * vec4(displaced, 1.0);
-    vNormal = normalize(normalMatrix * normal);
-    vViewPos = -mvPos.xyz;
-    gl_Position = projectionMatrix * mvPos;
-  }
-`;
-
-const PLASMA_SPHERE_FRAGMENT = `
-  uniform float uTime;
-  uniform float uFlowSpeed;
-  uniform float uIntensity;
-  uniform vec3 uDeepColor;
-  uniform vec3 uMidColor;
-  uniform vec3 uPlasmaColor;
-  uniform vec3 uRimColor;
-
-  varying vec3 vObjPos;
-  varying vec3 vNormal;
-  varying vec3 vViewPos;
-
-  float hash(vec3 p) {
-    p = fract(p * 0.3183099 + 0.1);
-    p *= 17.0;
-    return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
-  }
-
-  float noise3d(vec3 x) {
-    vec3 i = floor(x);
-    vec3 f = fract(x);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(
-      mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
-          mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
-      mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
-          mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y),
-      f.z
-    );
-  }
-
-  float fbm(vec3 p) {
-    float v = 0.0;
-    float a = 0.5;
-    for (int i = 0; i < 4; i++) {
-      v += a * noise3d(p);
-      p = p * 2.03 + vec3(13.1, 7.7, 5.3);
-      a *= 0.5;
-    }
-    return v;
-  }
-
-  void main() {
-    vec3 normal = normalize(vNormal);
-    vec3 viewDir = normalize(vViewPos);
-    float ndotv = clamp(dot(normal, viewDir), 0.0, 1.0);
-
-    // Refracted interior sampling coordinate for realistic spherical depth
-    vec3 p = normalize(vObjPos) * 2.15 - viewDir * 0.38;
-    float t = uTime * uFlowSpeed;
-
-    vec3 q = vec3(
-      fbm(p + vec3(0.0, t * 0.65, t * 0.35)),
-      fbm(p + vec3(5.2, -t * 0.55, 1.3)),
-      fbm(p + vec3(1.7, 9.2, t * 0.45))
-    );
-    float r = fbm(p + 2.4 * q + vec3(t * 0.28, -t * 0.22, t * 0.18));
-
-    // Smooth filament ridges inside the deep sapphire volume
-    float filament = pow(smoothstep(0.34, 0.84, r), 1.55);
-    float hotCore = pow(smoothstep(0.58, 0.92, r), 2.2) * (0.45 + 0.55 * ndotv);
-
-    // 3D volumetric shading: deep core -> electric blue -> cyan filaments -> ice-blue rim
-    vec3 col = mix(uDeepColor, uMidColor, smoothstep(0.15, 0.72, r));
-    col = mix(col, uPlasmaColor, filament * 0.92);
-    col += uRimColor * hotCore * 0.55;
-
-    // Subsurface edge scattering & Fresnel glass rim
-    float fresnel = pow(1.0 - ndotv, 2.9);
-    col += uRimColor * fresnel * 0.85;
-
-    // Soft dual specular highlights for liquid-glass surface realism
-    vec3 keyLight = normalize(vec3(-0.55, 0.78, 0.62));
-    vec3 fillLight = normalize(vec3(0.62, -0.45, 0.58));
-    float specKey = pow(max(dot(normal, normalize(keyLight + viewDir)), 0.0), 56.0) * 0.95;
-    float specFill = pow(max(dot(normal, normalize(fillLight + viewDir)), 0.0), 22.0) * 0.22;
-
-    col = col * uIntensity + vec3(0.90, 0.98, 1.0) * (specKey + specFill);
-
-    // Solid-core volumetric opacity (deep center ~0.92, glowing glass edge ~0.98)
-    float alpha = clamp(0.86 + fresnel * 0.12 + specKey * 0.1, 0.0, 0.99);
-    gl_FragColor = vec4(col, alpha);
-  }
-`;
-
-// Soft outer atmospheric bloom
-const AURA_VERTEX_SHADER = `
-  varying vec3 vNormal;
-  varying vec3 vViewPos;
-  void main() {
+    vObjPos = position;
     vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
     vNormal = normalize(normalMatrix * normal);
     vViewPos = -mvPos.xyz;
@@ -219,67 +81,205 @@ const AURA_VERTEX_SHADER = `
   }
 `;
 
-const AURA_FRAGMENT_SHADER = `
-  uniform vec3 uGlowColor;
+const PLASMA_CORE_FRAGMENT = `
+  uniform float uTime;
   uniform float uIntensity;
+  uniform vec3 uCyan;
+  uniform vec3 uViolet;
   varying vec3 vNormal;
   varying vec3 vViewPos;
+  varying vec3 vObjPos;
+
   void main() {
     vec3 normal = normalize(vNormal);
     vec3 viewDir = normalize(vViewPos);
-    float rim = pow(clamp(0.60 - dot(normal, viewDir), 0.0, 1.0), 2.8);
-    gl_FragColor = vec4(uGlowColor * uIntensity, rim * 0.45);
+    float ndotv = clamp(dot(normal, viewDir), 0.0, 1.0);
+    float fresnel = pow(1.0 - ndotv, 2.2);
+
+    vec3 p = normalize(vObjPos) * 2.5;
+    float swirl1 = sin(p.x * 2.4 + uTime * 1.4) * cos(p.y * 2.2 - uTime * 1.1) + sin(p.z * 2.6 + uTime * 0.9);
+    float swirl2 = cos(p.y * 3.5 - uTime * 1.6) * sin(p.z * 3.1 + uTime * 1.2);
+    float blend = smoothstep(-0.7, 0.85, swirl1 * 0.6 + swirl2 * 0.4);
+
+    vec3 plasma = mix(uCyan, uViolet, blend * 0.72 + fresnel * 0.35);
+    float alpha = clamp(0.16 + fresnel * 0.72 + blend * 0.14, 0.0, 0.9);
+    gl_FragColor = vec4(plasma * uIntensity, alpha);
   }
 `;
 
-const PARTICLE_VERTEX_SHADER = `
+const PARTICLE_VERTEX = `
   uniform float uTime;
   uniform float uPixelRatio;
   attribute float aScale;
   attribute float aPhase;
   varying float vAlpha;
-
   void main() {
     vec3 pos = position;
-    pos += normalize(position) * (sin(uTime * 0.65 + aPhase) * 0.05);
+    pos += normalize(position) * (sin(uTime * 1.1 + aPhase) * 0.045);
     vec4 mvPos = modelViewMatrix * vec4(pos, 1.0);
-    gl_PointSize = aScale * uPixelRatio * (115.0 / max(-mvPos.z, 1.0));
-    vAlpha = 0.28 + 0.42 * (0.5 + 0.5 * sin(uTime * 1.2 + aPhase));
+    gl_PointSize = aScale * uPixelRatio * (120.0 / max(-mvPos.z, 1.0));
+    vAlpha = 0.35 + 0.55 * (0.5 + 0.5 * sin(uTime * 1.8 + aPhase));
     gl_Position = projectionMatrix * mvPos;
   }
 `;
 
-const PARTICLE_FRAGMENT_SHADER = `
+const PARTICLE_FRAGMENT = `
   uniform vec3 uColor;
   varying float vAlpha;
   void main() {
-    float dist = length(gl_PointCoord - vec2(0.5));
-    if (dist > 0.5) discard;
-    float soft = pow(1.0 - dist * 2.0, 2.2);
-    gl_FragColor = vec4(uColor, soft * vAlpha);
+    float d = length(gl_PointCoord - vec2(0.5));
+    if (d > 0.5) discard;
+    float glow = pow(1.0 - d * 2.0, 2.2);
+    gl_FragColor = vec4(uColor, glow * vAlpha);
   }
 `;
 
-const PARTICLE_COUNT = 64;
-const POINTER_DAMPING = 0.065;
+function createAuralisCoreEmblem() {
+  const group = new THREE.Group();
 
-function createSubtleParticles(cfg) {
-  const positions = new Float32Array(PARTICLE_COUNT * 3);
-  const scales = new Float32Array(PARTICLE_COUNT);
-  const phases = new Float32Array(PARTICLE_COUNT);
+  // Extruded A-aperture matching AuralisLogo
+  const shape = new THREE.Shape();
+  shape.moveTo(0, 0.34);
+  shape.lineTo(-0.27, -0.26);
+  shape.lineTo(-0.12, -0.26);
+  shape.lineTo(0, 0.02);
+  shape.lineTo(0.12, -0.26);
+  shape.lineTo(0.27, -0.26);
+  shape.closePath();
 
-  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-  for (let i = 0; i < PARTICLE_COUNT; i++) {
-    const y = 1 - (i / (PARTICLE_COUNT - 1)) * 2;
+  const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: 0.06,
+    bevelEnabled: true,
+    bevelThickness: 0.018,
+    bevelSize: 0.015,
+    bevelSegments: 3,
+  });
+  extrudeGeo.center();
+
+  const emblemMat = new THREE.MeshStandardMaterial({
+    color: 0xe0f2fe,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 1.35,
+    metalness: 0.55,
+    roughness: 0.15,
+  });
+  const emblemMesh = new THREE.Mesh(extrudeGeo, emblemMat);
+
+  // Glowing focal node inside the A-aperture
+  const nodeGeo = new THREE.SphereGeometry(0.065, 24, 24);
+  const nodeMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 2.0,
+    roughness: 0.1,
+  });
+  const nodeMesh = new THREE.Mesh(nodeGeo, nodeMat);
+  nodeMesh.position.set(0, -0.14, 0);
+
+  group.add(emblemMesh, nodeMesh);
+  return { group, extrudeGeo, emblemMat, nodeGeo, nodeMat };
+}
+
+function createAperturePort(cyanMat, violetMat, chromeMat) {
+  const port = new THREE.Group();
+
+  const outerBezelGeo = new THREE.TorusGeometry(0.42, 0.055, 20, 64);
+  const outerBezel = new THREE.Mesh(outerBezelGeo, chromeMat);
+
+  const innerRingGeo = new THREE.TorusGeometry(0.30, 0.025, 16, 48);
+  const innerRing = new THREE.Mesh(innerRingGeo, cyanMat);
+  innerRing.position.z = 0.025;
+
+  const deepGlowGeo = new THREE.TorusGeometry(0.21, 0.02, 16, 48);
+  const deepGlow = new THREE.Mesh(deepGlowGeo, violetMat);
+  deepGlow.position.z = -0.02;
+
+  port.add(outerBezel, innerRing, deepGlow);
+  return {
+    port,
+    geometries: [outerBezelGeo, innerRingGeo, deepGlowGeo],
+  };
+}
+
+function createSculptedArmorShell(chromeMat, glassPlateMat, cyanMat, violetMat) {
+  const shell = new THREE.Group();
+  const geometries = [];
+
+  // 4 curved spherical armor/glass plates wrapping the sphere
+  const plateConfigs = [
+    { phiStart: 0.25, phiLen: 1.05, thetaStart: 0.55, thetaLen: 0.85 },
+    { phiStart: 1.85, phiLen: 1.05, thetaStart: 1.65, thetaLen: 0.85 },
+    { phiStart: 3.4, phiLen: 1.05, thetaStart: 0.65, thetaLen: 0.85 },
+    { phiStart: 4.95, phiLen: 1.05, thetaStart: 1.55, thetaLen: 0.85 },
+  ];
+
+  plateConfigs.forEach((p, idx) => {
+    const geo = new THREE.SphereGeometry(
+      1.09,
+      28,
+      20,
+      p.phiStart,
+      p.phiLen,
+      p.thetaStart,
+      p.thetaLen
+    );
+    geometries.push(geo);
+    const mesh = new THREE.Mesh(geo, idx % 2 === 0 ? chromeMat : glassPlateMat);
+    shell.add(mesh);
+  });
+
+  // Structural containment meridian bands
+  const band1Geo = new THREE.TorusGeometry(1.07, 0.024, 16, 96);
+  const band1 = new THREE.Mesh(band1Geo, chromeMat);
+  band1.rotation.set(Math.PI / 3, Math.PI / 6, 0);
+
+  const band2Geo = new THREE.TorusGeometry(1.075, 0.018, 16, 96);
+  const band2 = new THREE.Mesh(band2Geo, chromeMat);
+  band2.rotation.set(-Math.PI / 3.2, -Math.PI / 5, Math.PI / 4);
+
+  const innerHaloRingGeo = new THREE.TorusGeometry(0.76, 0.016, 16, 72);
+  const innerHaloRing = new THREE.Mesh(innerHaloRingGeo, cyanMat);
+  innerHaloRing.rotation.set(Math.PI / 4, Math.PI / 5, 0);
+
+  const innerVioletRingGeo = new THREE.TorusGeometry(0.74, 0.014, 16, 72);
+  const innerVioletRing = new THREE.Mesh(innerVioletRingGeo, violetMat);
+  innerVioletRing.rotation.set(-Math.PI / 4, Math.PI / 3, 0);
+
+  geometries.push(band1Geo, band2Geo, innerHaloRingGeo, innerVioletRingGeo);
+  shell.add(band1, band2, innerHaloRing, innerVioletRing);
+
+  // Two angled circular aperture ports (matching the reference orb's sculpted ports)
+  const portA = createAperturePort(cyanMat, violetMat, chromeMat);
+  portA.port.position.set(0.68, 0.44, 0.62);
+  portA.port.lookAt(1.6, 1.0, 1.4);
+
+  const portB = createAperturePort(cyanMat, violetMat, chromeMat);
+  portB.port.position.set(-0.68, -0.44, -0.62);
+  portB.port.lookAt(-1.6, -1.0, -1.4);
+
+  geometries.push(...portA.geometries, ...portB.geometries);
+  shell.add(portA.port, portB.port);
+
+  return { shell, geometries };
+}
+
+function createStarlightParticles() {
+  const count = 90;
+  const positions = new Float32Array(count * 3);
+  const scales = new Float32Array(count);
+  const phases = new Float32Array(count);
+
+  const golden = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (i / (count - 1)) * 2;
     const r = Math.sqrt(Math.max(0, 1 - y * y));
-    const theta = goldenAngle * i;
-    const radius = 1.28 + (i % 6) * 0.09;
-
-    positions[i * 3] = Math.cos(theta) * r * radius;
-    positions[i * 3 + 1] = y * radius;
-    positions[i * 3 + 2] = Math.sin(theta) * r * radius;
-    scales[i] = 0.2 + (i % 4) * 0.09;
-    phases[i] = i * 0.87;
+    const theta = golden * i;
+    const rad = i < 45 ? 0.55 + (i % 5) * 0.08 : 1.24 + (i % 6) * 0.09;
+    positions[i * 3] = Math.cos(theta) * r * rad;
+    positions[i * 3 + 1] = y * rad;
+    positions[i * 3 + 2] = Math.sin(theta) * r * rad;
+    scales[i] = i < 45 ? 0.16 + (i % 3) * 0.07 : 0.22 + (i % 4) * 0.09;
+    phases[i] = i * 0.71;
   }
 
   const geometry = new THREE.BufferGeometry();
@@ -290,7 +290,7 @@ function createSubtleParticles(cfg) {
   const uniforms = {
     uTime: { value: 0 },
     uPixelRatio: { value: Math.min(window.devicePixelRatio || 1, 2) },
-    uColor: { value: new THREE.Color(...cfg.rimColor) },
+    uColor: { value: new THREE.Color(0xbae6fd) },
   };
 
   const material = new THREE.ShaderMaterial({
@@ -298,16 +298,16 @@ function createSubtleParticles(cfg) {
     transparent: true,
     depthWrite: false,
     blending: THREE.AdditiveBlending,
-    vertexShader: PARTICLE_VERTEX_SHADER,
-    fragmentShader: PARTICLE_FRAGMENT_SHADER,
+    vertexShader: PARTICLE_VERTEX,
+    fragmentShader: PARTICLE_FRAGMENT,
   });
 
   return { points: new THREE.Points(geometry, material), geometry, material, uniforms };
 }
 
 /**
- * Volumetric Holographic Plasma Intelligence Core (Three.js + 3D FBM GLSL)
- * with graceful non-WebGL fallback and prefers-reduced-motion support.
+ * Interactive, Drag-Movable Sculpted Glass & Plasma AI Containment Core
+ * featuring the 3D Auralis AI Emblem at its center.
  */
 const NeuralManifold3D = ({
   coreState = 'idle',
@@ -319,11 +319,11 @@ const NeuralManifold3D = ({
   const [webglUnavailable, setWebglUnavailable] = useState(false);
 
   const resolvedState = active && coreState === 'idle' ? 'active_study' : coreState;
-  const targetCfgRef = useRef(STATE_CONFIGS[resolvedState] || STATE_CONFIGS.idle);
+  const targetCfgRef = useRef(STATE_PALETTES[resolvedState] || STATE_PALETTES.idle);
   const audioAmpRef = useRef(0);
 
   useEffect(() => {
-    targetCfgRef.current = STATE_CONFIGS[resolvedState] || STATE_CONFIGS.idle;
+    targetCfgRef.current = STATE_PALETTES[resolvedState] || STATE_PALETTES.idle;
   }, [resolvedState]);
 
   useEffect(() => {
@@ -349,82 +349,169 @@ const NeuralManifold3D = ({
       return;
     }
 
-    const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-    renderer.setPixelRatio(pixelRatio);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(initW, initH, false);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.15;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
+    renderer.domElement.style.touchAction = 'none';
     container.replaceChildren(renderer.domElement);
 
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, initW / initH, 0.1, 50);
-    camera.position.z = 4.25;
+    camera.position.z = 4.35;
+
+    // Studio & Holographic Lighting
+    const ambient = new THREE.AmbientLight(0xdbeafe, 0.75);
+    const keyLight = new THREE.DirectionalLight(0xe0f2fe, 2.4);
+    keyLight.position.set(-3, 4, 4);
+    const cyanLight = new THREE.PointLight(0x22d3ee, 4.5, 10);
+    cyanLight.position.set(-2.2, 1.5, 2.4);
+    const violetLight = new THREE.PointLight(0xa855f7, 4.2, 10);
+    violetLight.position.set(2.4, -1.6, 2.2);
+    scene.add(ambient, keyLight, cyanLight, violetLight);
 
     const cfg = targetCfgRef.current;
     const rootGroup = new THREE.Group();
+    const shellGroup = new THREE.Group();
+    rootGroup.add(shellGroup);
     scene.add(rootGroup);
 
-    // 1. Volumetric plasma + liquid-glass sphere
-    const sphereUniforms = {
-      uTime: { value: 0 },
-      uFlowSpeed: { value: cfg.flowSpeed },
-      uBreathAmp: { value: cfg.breathAmp },
-      uIntensity: { value: cfg.intensity },
-      uDeepColor: { value: new THREE.Color(...cfg.deepColor) },
-      uMidColor: { value: new THREE.Color(...cfg.midColor) },
-      uPlasmaColor: { value: new THREE.Color(...cfg.plasmaColor) },
-      uRimColor: { value: new THREE.Color(...cfg.rimColor) },
-    };
-    const sphereGeo = new THREE.SphereGeometry(1.04, 64, 64);
-    const sphereMat = new THREE.ShaderMaterial({
-      uniforms: sphereUniforms,
+    // Materials for sculpted glass & chrome plates
+    const chromeMat = new THREE.MeshPhysicalMaterial({
+      color: 0xcbd5e1,
+      metalness: 0.78,
+      roughness: 0.16,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
       transparent: true,
-      depthWrite: true,
-      vertexShader: PLASMA_SPHERE_VERTEX,
-      fragmentShader: PLASMA_SPHERE_FRAGMENT,
+      opacity: 0.82,
+      side: THREE.DoubleSide,
     });
-    const sphereMesh = new THREE.Mesh(sphereGeo, sphereMat);
 
-    // 2. Soft volumetric outer aura
-    const auraUniforms = {
-      uGlowColor: { value: new THREE.Color(...cfg.glowColor) },
-      uIntensity: { value: cfg.intensity },
+    const glassPlateMat = new THREE.MeshPhysicalMaterial({
+      color: 0x93c5fd,
+      metalness: 0.2,
+      roughness: 0.08,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+      transparent: true,
+      opacity: 0.34,
+      side: THREE.DoubleSide,
+    });
+
+    const glassSphereGeo = new THREE.SphereGeometry(1.03, 56, 56);
+    const glassSphereMat = new THREE.MeshPhysicalMaterial({
+      color: 0xbae6fd,
+      metalness: 0.1,
+      roughness: 0.06,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.04,
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+    });
+    const glassSphere = new THREE.Mesh(glassSphereGeo, glassSphereMat);
+
+    const cyanMat = new THREE.MeshStandardMaterial({
+      color: 0x67e8f9,
+      emissive: 0x22d3ee,
+      emissiveIntensity: cfg.emissiveInt,
+      roughness: 0.15,
+    });
+
+    const violetMat = new THREE.MeshStandardMaterial({
+      color: 0xd8b4fe,
+      emissive: 0xa855f7,
+      emissiveIntensity: cfg.emissiveInt,
+      roughness: 0.15,
+    });
+
+    // Inner plasma containment sphere
+    const plasmaUniforms = {
+      uTime: { value: 0 },
+      uIntensity: { value: cfg.emissiveInt },
+      uCyan: { value: new THREE.Color(...cfg.cyan) },
+      uViolet: { value: new THREE.Color(...cfg.violet) },
     };
-    const auraGeo = new THREE.SphereGeometry(1.36, 40, 40);
-    const auraMat = new THREE.ShaderMaterial({
-      uniforms: auraUniforms,
+    const plasmaGeo = new THREE.SphereGeometry(0.68, 48, 48);
+    const plasmaMat = new THREE.ShaderMaterial({
+      uniforms: plasmaUniforms,
       transparent: true,
       depthWrite: false,
-      side: THREE.BackSide,
       blending: THREE.AdditiveBlending,
-      vertexShader: AURA_VERTEX_SHADER,
-      fragmentShader: AURA_FRAGMENT_SHADER,
+      vertexShader: PLASMA_CORE_VERTEX,
+      fragmentShader: PLASMA_CORE_FRAGMENT,
     });
-    const auraMesh = new THREE.Mesh(auraGeo, auraMat);
+    const plasmaMesh = new THREE.Mesh(plasmaGeo, plasmaMat);
 
-    // 3. Subtle floating energy micro-particles
-    const particles = createSubtleParticles(cfg);
+    // Central 3D Auralis Emblem
+    const emblem = createAuralisCoreEmblem();
 
-    rootGroup.add(auraMesh, sphereMesh, particles.points);
+    // Sculpted outer glass & chrome containment shell
+    const sculpted = createSculptedArmorShell(chromeMat, glassPlateMat, cyanMat, violetMat);
+    shellGroup.add(glassSphere, sculpted.shell);
 
-    let targetTiltX = 0;
-    let targetTiltY = 0;
-    let currentTiltX = 0;
-    let currentTiltY = 0;
+    // Starlight particles
+    const particles = createStarlightParticles();
+
+    rootGroup.add(plasmaMesh, emblem.group, particles.points);
+
+    // Interactive drag-to-rotate + inertial damping + hover tilt
+    let isDragging = false;
+    let prevX = 0;
+    let prevY = 0;
+    let velX = 0;
+    let velY = 0;
+    let userRotX = 0.12;
+    let userRotY = -0.25;
+    let hoverTiltX = 0;
+    let hoverTiltY = 0;
+
+    const onPointerDown = (e) => {
+      isDragging = true;
+      prevX = e.clientX;
+      prevY = e.clientY;
+      velX = 0;
+      velY = 0;
+      container.setPointerCapture?.(e.pointerId);
+    };
 
     const onPointerMove = (e) => {
-      const rect = container.getBoundingClientRect();
-      const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
-      const ny = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1;
-      targetTiltY = nx * 0.2;
-      targetTiltX = ny * 0.14;
+      if (isDragging) {
+        const dx = e.clientX - prevX;
+        const dy = e.clientY - prevY;
+        prevX = e.clientX;
+        prevY = e.clientY;
+        velY = dx * 0.008;
+        velX = dy * 0.008;
+        userRotY += velY;
+        userRotX += velX;
+      } else {
+        const rect = container.getBoundingClientRect();
+        const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
+        const ny = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1;
+        hoverTiltY = nx * 0.22;
+        hoverTiltX = ny * 0.16;
+      }
     };
+
+    const onPointerUp = (e) => {
+      isDragging = false;
+      container.releasePointerCapture?.(e.pointerId);
+    };
+
     const onPointerLeave = () => {
-      targetTiltX = 0;
-      targetTiltY = 0;
+      hoverTiltX = 0;
+      hoverTiltY = 0;
     };
+
+    container.addEventListener('pointerdown', onPointerDown);
     container.addEventListener('pointermove', onPointerMove, { passive: true });
+    container.addEventListener('pointerup', onPointerUp);
+    container.addEventListener('pointercancel', onPointerUp);
     container.addEventListener('pointerleave', onPointerLeave, { passive: true });
 
     const updateSize = () => {
@@ -470,12 +557,8 @@ const NeuralManifold3D = ({
     };
     motionQuery?.addEventListener?.('change', onMotionChange);
 
-    const tDeep = new THREE.Color();
-    const tMid = new THREE.Color();
-    const tPlasma = new THREE.Color();
-    const tRim = new THREE.Color();
-    const tGlow = new THREE.Color();
-
+    const tCyan = new THREE.Color();
+    const tViolet = new THREE.Color();
     let rafId = 0;
     let elapsed = 0;
     let smoothAudio = 0;
@@ -497,43 +580,46 @@ const NeuralManifold3D = ({
         elapsed += dt;
       }
 
-      tDeep.setRGB(...activeCfg.deepColor);
-      tMid.setRGB(...activeCfg.midColor);
-      tPlasma.setRGB(...activeCfg.plasmaColor);
-      tRim.setRGB(...activeCfg.rimColor);
-      tGlow.setRGB(...activeCfg.glowColor);
+      tCyan.setRGB(...activeCfg.cyan);
+      tViolet.setRGB(...activeCfg.violet);
 
-      sphereUniforms.uTime.value = elapsed;
-      sphereUniforms.uFlowSpeed.value += (activeCfg.flowSpeed + smoothAudio * 0.75 - sphereUniforms.uFlowSpeed.value) * lerp;
-      sphereUniforms.uBreathAmp.value += (activeCfg.breathAmp + smoothAudio * 0.025 - sphereUniforms.uBreathAmp.value) * lerp;
-      sphereUniforms.uIntensity.value += (activeCfg.intensity + smoothAudio * 0.3 - sphereUniforms.uIntensity.value) * lerp;
-      sphereUniforms.uDeepColor.value.lerp(tDeep, lerp);
-      sphereUniforms.uMidColor.value.lerp(tMid, lerp);
-      sphereUniforms.uPlasmaColor.value.lerp(tPlasma, lerp);
-      sphereUniforms.uRimColor.value.lerp(tRim, lerp);
+      plasmaUniforms.uTime.value = elapsed * activeCfg.coreSpeed;
+      plasmaUniforms.uIntensity.value += (activeCfg.emissiveInt + smoothAudio * 0.45 - plasmaUniforms.uIntensity.value) * lerp;
+      plasmaUniforms.uCyan.value.lerp(tCyan, lerp);
+      plasmaUniforms.uViolet.value.lerp(tViolet, lerp);
 
-      auraUniforms.uGlowColor.value.lerp(tGlow, lerp);
-      auraUniforms.uIntensity.value = sphereUniforms.uIntensity.value;
+      cyanMat.emissive.lerp(tCyan, lerp);
+      cyanMat.emissiveIntensity = plasmaUniforms.uIntensity.value;
+      violetMat.emissive.lerp(tViolet, lerp);
+      violetMat.emissiveIntensity = plasmaUniforms.uIntensity.value;
+      emblem.emblemMat.emissive.lerp(tCyan, lerp);
+      emblem.emblemMat.emissiveIntensity = plasmaUniforms.uIntensity.value * 1.1;
 
       particles.uniforms.uTime.value = elapsed;
-      particles.uniforms.uColor.value.lerp(tRim, lerp);
 
-      if (!reduceMotion) {
-        const breath = 1 + Math.sin(elapsed * activeCfg.breathSpeed) * (0.014 + smoothAudio * 0.04);
-        rootGroup.scale.setScalar(breath);
-        rootGroup.position.y = Math.sin(elapsed * 0.85) * 0.035;
-        particles.points.rotation.y += activeCfg.particleSpeed * dt;
-        particles.points.rotation.x = Math.sin(elapsed * 0.22) * 0.06;
-      } else {
-        rootGroup.scale.setScalar(1);
-        rootGroup.position.y = 0;
+      if (!isDragging) {
+        userRotX += velX;
+        userRotY += velY;
+        velX *= Math.pow(0.92, dt * 60);
+        velY *= Math.pow(0.92, dt * 60);
+        if (!reduceMotion) {
+          userRotY += activeCfg.spinSpeed * dt;
+        }
       }
 
-      const tiltDamp = 1 - Math.exp(-POINTER_DAMPING * 60 * dt);
-      currentTiltX += (targetTiltX - currentTiltX) * tiltDamp;
-      currentTiltY += (targetTiltY - currentTiltY) * tiltDamp;
-      rootGroup.rotation.x = currentTiltX;
-      rootGroup.rotation.y = currentTiltY;
+      if (!reduceMotion) {
+        const breath = 1 + Math.sin(elapsed * 1.5) * (activeCfg.pulseAmp + smoothAudio * 0.04);
+        plasmaMesh.scale.setScalar(breath);
+        rootGroup.position.y = Math.sin(elapsed * 0.9) * 0.035;
+        particles.points.rotation.y += 0.14 * dt;
+      }
+
+      shellGroup.rotation.x = userRotX + hoverTiltX;
+      shellGroup.rotation.y = userRotY + hoverTiltY;
+
+      // Keep the Auralis logo facing the viewer with a gentle counter-sway so it stays readable
+      emblem.group.rotation.y = Math.sin(elapsed * 0.8) * 0.2 + hoverTiltY * 0.5;
+      emblem.group.rotation.x = hoverTiltX * 0.5;
 
       renderer.render(scene, camera);
     };
@@ -542,7 +628,10 @@ const NeuralManifold3D = ({
 
     return () => {
       cancelAnimationFrame(rafId);
+      container.removeEventListener('pointerdown', onPointerDown);
       container.removeEventListener('pointermove', onPointerMove);
+      container.removeEventListener('pointerup', onPointerUp);
+      container.removeEventListener('pointercancel', onPointerUp);
       container.removeEventListener('pointerleave', onPointerLeave);
       window.removeEventListener('resize', updateSize);
       resizeObserver?.disconnect();
@@ -551,10 +640,19 @@ const NeuralManifold3D = ({
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
 
-      sphereGeo.dispose();
-      sphereMat.dispose();
-      auraGeo.dispose();
-      auraMat.dispose();
+      chromeMat.dispose();
+      glassPlateMat.dispose();
+      glassSphereGeo.dispose();
+      glassSphereMat.dispose();
+      cyanMat.dispose();
+      violetMat.dispose();
+      plasmaGeo.dispose();
+      plasmaMat.dispose();
+      emblem.extrudeGeo.dispose();
+      emblem.emblemMat.dispose();
+      emblem.nodeGeo.dispose();
+      emblem.nodeMat.dispose();
+      sculpted.geometries.forEach((g) => g.dispose());
       particles.geometry.dispose();
       particles.material.dispose();
       renderer.dispose();
@@ -565,21 +663,22 @@ const NeuralManifold3D = ({
   }, []);
 
   if (webglUnavailable) {
-    const isErr = resolvedState === 'error';
     return (
       <div className={`w-full h-full min-h-[220px] flex items-center justify-center ${className}`}>
-        <div
-          className={`w-44 h-44 sm:w-52 sm:h-52 rounded-full relative transition-all duration-700 ${
-            isErr
-              ? 'bg-[radial-gradient(circle_at_35%_30%,rgba(216,158,130,0.65),rgba(55,58,112,0.88)_55%,rgba(6,12,32,0.98))] shadow-[0_0_60px_rgba(160,115,110,0.35)]'
-              : 'bg-[radial-gradient(circle_at_32%_28%,rgba(196,241,254,0.88),rgba(34,211,238,0.62)_32%,rgba(29,111,255,0.82)_65%,rgba(5,18,52,0.98)_100%)] shadow-[0_0_75px_rgba(34,211,238,0.42)]'
-          } border border-cyan-200/35`}
-        />
+        <div className="w-44 h-44 sm:w-52 sm:h-52 rounded-full flex items-center justify-center bg-[radial-gradient(circle_at_32%_28%,rgba(196,241,254,0.85),rgba(34,211,238,0.55)_35%,rgba(139,92,246,0.75)_72%,rgba(7,15,42,0.98)_100%)] shadow-[0_0_70px_rgba(34,211,238,0.4)] border-2 border-slate-200/30">
+          <span className="text-3xl font-black text-white drop-shadow-[0_0_12px_rgba(34,211,238,0.9)]">A</span>
+        </div>
       </div>
     );
   }
 
-  return <div ref={containerRef} className={`w-full h-full min-h-[220px] ${className}`} />;
+  return (
+    <div
+      ref={containerRef}
+      title="Drag to rotate Auralis AI Core"
+      className={`w-full h-full min-h-[220px] cursor-grab active:cursor-grabbing select-none ${className}`}
+    />
+  );
 };
 
 export default NeuralManifold3D;
