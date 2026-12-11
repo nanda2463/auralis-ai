@@ -42,3 +42,8 @@ lerna-debug.log*
 
 # OS
 Thumbs.db
+
+# Cloudflare Wrangler
+.wrangler
+.dev.vars
+.dev.vars.*
