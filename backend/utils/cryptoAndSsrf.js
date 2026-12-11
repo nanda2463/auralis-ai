@@ -5,10 +5,13 @@ import net from 'node:net';
 const ALGO = 'aes-256-gcm';
 
 function getEncryptionKey() {
-  const rawSecret = process.env.AI_CREDENTIAL_SECRET || process.env.JWT_SECRET;
+  const isProd = process.env.NODE_ENV === 'production';
+  const rawSecret = isProd
+    ? process.env.AI_CREDENTIAL_SECRET
+    : process.env.AI_CREDENTIAL_SECRET || process.env.JWT_SECRET;
   if (!rawSecret) {
-    if (process.env.NODE_ENV === 'production') {
-      throw new Error('AI_CREDENTIAL_SECRET or JWT_SECRET must be set in production.');
+    if (isProd) {
+      throw new Error('AI_CREDENTIAL_SECRET must be set in production.');
     }
     return crypto
       .createHash('sha256')

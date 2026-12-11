@@ -24,6 +24,13 @@ if (rawApiUrl) {
 }
 axios.defaults.timeout = 20000;
 
+console.info('[Auralis][API Config]', {
+  isProd: import.meta.env.PROD,
+  hasViteApiUrl: Boolean(import.meta.env.VITE_API_URL),
+  resolvedApiBaseUrl: rawApiUrl || null,
+  axiosBaseUrlSet: Boolean(axios.defaults.baseURL),
+});
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <App />

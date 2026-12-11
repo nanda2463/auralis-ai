@@ -15,9 +15,50 @@ import {
   getCloudConfig,
   CLOUD_DAILY_LIMIT,
 } from './aiInitService.js';
+import {
+  getProviderAdapter,
+  inferModelCapabilities as inferAdapterModelCapabilities,
+} from './providers/adapters.js';
 
 export const OLLAMA_DEFAULT_URL = process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434';
 export const OLLAMA_DEFAULT_MODEL = process.env.OLLAMA_MODEL || 'nemotron-mini:4b';
+
+export function isLocalOrPrivateUrl(urlStr = '') {
+  try {
+    const parsed = new URL(String(urlStr).trim());
+    const host = parsed.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+    if (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host === '0.0.0.0' ||
+      host.endsWith('.local') ||
+      host.endsWith('.internal')
+    ) {
+      return true;
+    }
+    const parts = host.split('.').map(Number);
+    if (parts.length === 4 && parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
+      const [a, b] = parts;
+      if (a === 10 || a === 127 || a === 0) return true;
+      if (a === 172 && b >= 16 && b <= 31) return true;
+      if (a === 192 && b === 168) return true;
+      if (a === 169 && b === 254) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+export function isNvidiaCloudUrl(urlStr = '') {
+  try {
+    const parsed = new URL(String(urlStr).trim());
+    return parsed.hostname.toLowerCase().endsWith('integrate.api.nvidia.com');
+  } catch {
+    return false;
+  }
+}
 
 export const TASK_KEYS = [
   'generalAssistant',
@@ -36,39 +77,64 @@ export const DEFAULT_CAPABILITIES = {
 };
 
 export function inferModelCapabilities(modelId = '') {
-  const lower = String(modelId).toLowerCase();
-  const isVision =
-    lower.includes('vision') ||
-    lower.includes('llava') ||
-    lower.includes('vl') ||
-    lower.includes('gpt-4o') ||
-    lower.includes('claude-3') ||
-    lower.includes('gemini');
-  const isToolCapable =
-    lower.includes('gpt-4') ||
-    lower.includes('qwen') ||
-    lower.includes('nemotron') ||
-    lower.includes('llama3.1') ||
-    lower.includes('llama3.2') ||
-    lower.includes('mistral');
-
-  return {
-    textGeneration: true,
-    imageUnderstanding: isVision,
-    documentProcessing: true,
-    structuredOutput: true,
-    toolCalling: isToolCapable,
-  };
+  return inferAdapterModelCapabilities(modelId);
 }
 
 /**
  * Ensures a default NVIDIA Nemotron provider & user AI settings exist for the user.
+ * In production with NVIDIA Cloud configured, defaults to NVIDIA Nemotron Cloud
+ * and prevents stale localhost providers from overriding the cloud default.
  */
 export async function ensureUserAIDefaults(userId) {
+  const isProd = process.env.NODE_ENV === 'production';
+  const cloudConfigured = isManagedCloudConfigured();
+  const cloudCfg = getCloudConfig();
   const existingProviders = await AIProvider.find({ userId }).sort({ createdAt: 1 });
   let defaultProvider = existingProviders.find((p) => p.isDefault) || existingProviders[0];
 
-  if (!defaultProvider) {
+  if (isProd && cloudConfigured) {
+    // Demote any stale localhost/private backend default provider in production
+    if (
+      defaultProvider &&
+      defaultProvider.executionMode !== 'browser-direct' &&
+      isLocalOrPrivateUrl(defaultProvider.baseUrl)
+    ) {
+      await AIProvider.updateMany({ userId, isDefault: true }, { isDefault: false });
+      defaultProvider = existingProviders.find(
+        (p) => !isLocalOrPrivateUrl(p.baseUrl) && p.executionMode === 'backend'
+      );
+    }
+
+    if (!defaultProvider) {
+      let cloudProvider = existingProviders.find((p) => isNvidiaCloudUrl(p.baseUrl));
+      if (!cloudProvider) {
+        cloudProvider = await AIProvider.create({
+          userId,
+          name: 'NVIDIA Nemotron Cloud',
+          providerType: 'nvidia-nemotron',
+          baseUrl: cloudCfg.apiUrl,
+          encryptedApiKey: null,
+          executionMode: 'backend',
+          isDefault: true,
+          status: 'unknown',
+        });
+
+        await AIModel.create({
+          userId,
+          providerId: cloudProvider.id,
+          modelId: cloudCfg.defaultModel,
+          displayName: `NVIDIA Nemotron (${cloudCfg.defaultModel})`,
+          capabilities: inferModelCapabilities(cloudCfg.defaultModel),
+          contextLength: 32768,
+          isAvailable: true,
+        });
+      } else {
+        cloudProvider.isDefault = true;
+        await cloudProvider.save();
+      }
+      defaultProvider = cloudProvider;
+    }
+  } else if (!defaultProvider) {
     defaultProvider = await AIProvider.create({
       userId,
       name: 'NVIDIA Nemotron (Default Local)',
@@ -93,18 +159,48 @@ export async function ensureUserAIDefaults(userId) {
 
   let settings = await UserAISetting.findOne({ userId });
   if (!settings) {
+    const defaultModelId =
+      isProd && cloudConfigured ? cloudCfg.defaultModel : OLLAMA_DEFAULT_MODEL;
     settings = await UserAISetting.create({
       userId,
       taskRouting: {
-        generalAssistant: { providerId: defaultProvider.id, modelId: OLLAMA_DEFAULT_MODEL },
-        studyAssistant: { providerId: defaultProvider.id, modelId: OLLAMA_DEFAULT_MODEL },
-        documentAnalysis: { providerId: defaultProvider.id, modelId: OLLAMA_DEFAULT_MODEL },
-        wellnessJournal: { providerId: defaultProvider.id, modelId: OLLAMA_DEFAULT_MODEL },
-        facialExplanations: { providerId: defaultProvider.id, modelId: OLLAMA_DEFAULT_MODEL },
+        generalAssistant: { providerId: defaultProvider.id, modelId: defaultModelId },
+        studyAssistant: { providerId: defaultProvider.id, modelId: defaultModelId },
+        documentAnalysis: { providerId: defaultProvider.id, modelId: defaultModelId },
+        wellnessJournal: { providerId: defaultProvider.id, modelId: defaultModelId },
+        facialExplanations: { providerId: defaultProvider.id, modelId: defaultModelId },
       },
       allowFallback: false,
       requestTimeoutMs: 45000,
     });
+  } else if (isProd && cloudConfigured && settings.taskRouting) {
+    // Re-point any stale local-provider task routes to the cloud default provider
+    const localIds = new Set(
+      existingProviders
+        .filter((p) => p.executionMode !== 'browser-direct' && isLocalOrPrivateUrl(p.baseUrl))
+        .map((p) => Number(p.id))
+    );
+    if (localIds.size > 0) {
+      let updated = false;
+      const nextRouting = { ...settings.taskRouting };
+      for (const key of TASK_KEYS) {
+        const route = nextRouting[key];
+        if (route && localIds.has(Number(route.providerId))) {
+          nextRouting[key] = {
+            providerId: defaultProvider.id,
+            modelId:
+              route.modelId === OLLAMA_DEFAULT_MODEL
+                ? cloudCfg.defaultModel
+                : route.modelId || cloudCfg.defaultModel,
+          };
+          updated = true;
+        }
+      }
+      if (updated) {
+        settings.taskRouting = nextRouting;
+        await settings.save();
+      }
+    }
   }
 
   return { defaultProvider, settings };
@@ -116,96 +212,53 @@ export async function ensureUserAIDefaults(userId) {
 export function serializeProvider(provider) {
   const plain = typeof provider.toJSON === 'function' ? provider.toJSON() : { ...provider };
   const decrypted = plain.encryptedApiKey ? decryptSecret(plain.encryptedApiKey) : null;
+  const isProd = process.env.NODE_ENV === 'production';
+  const execMode = plain.executionMode || 'backend';
+  const isUnreachableLocalInProd =
+    isProd && execMode !== 'browser-direct' && isLocalOrPrivateUrl(plain.baseUrl);
+  const usesServerKey = Boolean(!decrypted && isNvidiaCloudUrl(plain.baseUrl) && isManagedCloudConfigured());
+
   return {
     id: plain.id,
     name: plain.name,
     providerType: plain.providerType,
     baseUrl: plain.baseUrl,
-    hasApiKey: Boolean(decrypted),
-    maskedApiKey: decrypted ? maskSecret(decrypted) : '',
-    executionMode: plain.executionMode || 'backend',
+    hasApiKey: Boolean(decrypted) || usesServerKey,
+    maskedApiKey: decrypted
+      ? maskSecret(decrypted)
+      : usesServerKey
+      ? 'Server NVIDIA_API_KEY'
+      : '',
+    executionMode: execMode,
     isDefault: Boolean(plain.isDefault),
-    status: plain.status || 'unknown',
+    status: isUnreachableLocalInProd ? 'disconnected' : plain.status || 'unknown',
     lastCheckedAt: plain.lastCheckedAt || null,
-    lastError: plain.lastError || null,
+    lastError: isUnreachableLocalInProd
+      ? 'Local provider (localhost/LAN) is unavailable from the deployed backend. Use Browser-Direct mode, a secure tunnel, or NVIDIA Nemotron Cloud.'
+      : plain.lastError || null,
     createdAt: plain.createdAt,
   };
 }
 
 /**
- * Tests connection to a provider and discovers available models.
+ * Tests connection to a provider using its official protocol adapter and discovers available models.
  */
-export async function testProviderConnection({ providerType, baseUrl, apiKey = null, timeoutMs = 6000 }) {
-  const ssrfCheck = await resolveAndValidateEndpoint(baseUrl, {
-    allowLocal: process.env.NODE_ENV !== 'production',
+export async function testProviderConnection({ providerType, baseUrl, apiKey = null, timeoutMs = 8000 }) {
+  const adapter = getProviderAdapter(providerType, baseUrl);
+  const targetUrl = baseUrl || adapter.defaultBaseUrl;
+  const effectiveApiKey =
+    apiKey ||
+    (isNvidiaCloudUrl(targetUrl) && isManagedCloudConfigured() ? getCloudConfig().apiKey : null);
+
+  return adapter.testConnection({
+    baseUrl: targetUrl,
+    apiKey: effectiveApiKey,
+    timeoutMs,
   });
-  if (!ssrfCheck.valid) {
-    return {
-      available: false,
-      error: ssrfCheck.reason,
-      isLocalEndpoint: Boolean(ssrfCheck.isLocalEndpoint),
-      models: [],
-    };
-  }
-
-  const normalizedUrl = ssrfCheck.normalizedUrl;
-  const isOllamaLike = providerType === 'ollama' || providerType === 'nvidia-nemotron';
-  const probeUrl = isOllamaLike ? `${normalizedUrl}/api/tags` : `${normalizedUrl}/v1/models`;
-
-  const headers = { 'Content-Type': 'application/json' };
-  if (apiKey) {
-    headers.Authorization = `Bearer ${apiKey}`;
-  }
-
-  try {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    const res = await fetch(probeUrl, { method: 'GET', headers, signal: controller.signal });
-    clearTimeout(timer);
-
-    if (!res.ok) {
-      return {
-        available: false,
-        error: `Endpoint returned HTTP ${res.status}`,
-        models: [],
-      };
-    }
-
-    const data = await res.json().catch(() => ({}));
-    let discovered = [];
-    if (isOllamaLike && Array.isArray(data.models)) {
-      discovered = data.models.map((m) => ({
-        modelId: m.name,
-        displayName: m.name,
-        capabilities: inferModelCapabilities(m.name),
-        contextLength: 8192,
-      }));
-    } else if (Array.isArray(data.data)) {
-      discovered = data.data.map((m) => ({
-        modelId: m.id,
-        displayName: m.id,
-        capabilities: inferModelCapabilities(m.id),
-        contextLength: 16384,
-      }));
-    }
-
-    return {
-      available: true,
-      error: null,
-      normalizedUrl,
-      models: discovered,
-    };
-  } catch (err) {
-    return {
-      available: false,
-      error: err.name === 'AbortError' ? 'Connection timed out' : err.message,
-      models: [],
-    };
-  }
 }
 
 /**
- * Executes chat completion against a specific provider configuration.
+ * Executes chat completion against a specific provider configuration via its adapter.
  */
 export async function invokeProviderChat({
   provider,
@@ -216,14 +269,6 @@ export async function invokeProviderChat({
   requiresImage = false,
   requiresDocument = false,
 }) {
-  const ssrfCheck = await resolveAndValidateEndpoint(provider.baseUrl, {
-    allowLocal: process.env.NODE_ENV !== 'production',
-  });
-  if (!ssrfCheck.valid) {
-    throw new Error(ssrfCheck.reason);
-  }
-
-  // Capability enforcement: never send image/video to text-only models
   const caps = inferModelCapabilities(modelId);
   if (requiresImage && !caps.imageUnderstanding) {
     throw new Error(
@@ -234,83 +279,60 @@ export async function invokeProviderChat({
     throw new Error(`Model "${modelId}" does not support document processing.`);
   }
 
-  const apiKey = provider.encryptedApiKey ? decryptSecret(provider.encryptedApiKey) : null;
-  const baseUrl = ssrfCheck.normalizedUrl;
-  const isOllamaLike =
-    provider.providerType === 'ollama' || provider.providerType === 'nvidia-nemotron';
+  const adapter = getProviderAdapter(provider.providerType, provider.baseUrl);
+  const decryptedKey = provider.encryptedApiKey ? decryptSecret(provider.encryptedApiKey) : null;
+  const baseUrl = provider.baseUrl || adapter.defaultBaseUrl;
+  const apiKey =
+    decryptedKey || (isNvidiaCloudUrl(baseUrl) && isManagedCloudConfigured() ? getCloudConfig().apiKey : null);
 
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  const result = await adapter.chatCompletion({
+    baseUrl,
+    apiKey,
+    modelId,
+    messages,
+    temperature,
+    timeoutMs,
+  });
 
-  try {
-    if (isOllamaLike) {
-      const res = await fetch(`${baseUrl}/api/chat`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-        },
-        body: JSON.stringify({
-          model: modelId,
-          messages,
-          stream: false,
-          options: { temperature },
-        }),
-        signal: controller.signal,
-      });
+  return {
+    ...result,
+    providerName: provider.name,
+    providerType: provider.providerType,
+  };
+}
 
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(`Provider "${provider.name}" HTTP ${res.status}: ${text.slice(0, 160)}`);
-      }
-      const data = await res.json();
-      const content = data.message?.content || data.response || '';
-      if (!content.trim()) throw new Error(`Provider "${provider.name}" returned an empty response.`);
-      return {
-        content: content.trim(),
-        providerName: provider.name,
-        providerType: provider.providerType,
-        modelUsed: modelId,
-      };
-    }
+/**
+ * Streams chat completion tokens from a provider configuration via its adapter.
+ */
+export async function streamProviderChat({
+  provider,
+  modelId,
+  messages,
+  temperature = 0.4,
+  timeoutMs = 60000,
+  onToken,
+}) {
+  const adapter = getProviderAdapter(provider.providerType, provider.baseUrl);
+  const decryptedKey = provider.encryptedApiKey ? decryptSecret(provider.encryptedApiKey) : null;
+  const baseUrl = provider.baseUrl || adapter.defaultBaseUrl;
+  const apiKey =
+    decryptedKey || (isNvidiaCloudUrl(baseUrl) && isManagedCloudConfigured() ? getCloudConfig().apiKey : null);
 
-    // OpenAI-compatible / LM Studio / Custom /v1/chat/completions
-    const endpoint = baseUrl.endsWith('/v1')
-      ? `${baseUrl}/chat/completions`
-      : `${baseUrl}/v1/chat/completions`;
-    const res = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}),
-      },
-      body: JSON.stringify({
-        model: modelId,
-        messages,
-        temperature,
-        stream: false,
-      }),
-      signal: controller.signal,
-    });
+  const result = await adapter.streamChatCompletion({
+    baseUrl,
+    apiKey,
+    modelId,
+    messages,
+    temperature,
+    timeoutMs,
+    onToken,
+  });
 
-    if (!res.ok) {
-      const text = await res.text().catch(() => '');
-      throw new Error(`Provider "${provider.name}" HTTP ${res.status}: ${text.slice(0, 160)}`);
-    }
-
-    const data = await res.json();
-    const content = data.choices?.[0]?.message?.content || '';
-    if (!content.trim()) throw new Error(`Provider "${provider.name}" returned an empty response.`);
-
-    return {
-      content: content.trim(),
-      providerName: provider.name,
-      providerType: provider.providerType,
-      modelUsed: data.model || modelId,
-    };
-  } finally {
-    clearTimeout(timer);
-  }
+  return {
+    ...result,
+    providerName: provider.name,
+    providerType: provider.providerType,
+  };
 }
 
 /**
@@ -328,6 +350,14 @@ export async function executeRoutedTask({
 }) {
   // System/unauthenticated fallback when userId is not present
   if (!userId) {
+    if (isManagedCloudConfigured()) {
+      return invokeManagedCloudChat({
+        messages,
+        temperature,
+        timeoutMs: 45000,
+        modelOverride: overrideModel,
+      });
+    }
     const sysProvider = {
       name: 'NVIDIA Nemotron (System Default)',
       providerType: 'nvidia-nemotron',
@@ -400,7 +430,25 @@ export async function executeRoutedTask({
       const found = await AIProvider.findOne({ id: routeCfg.providerId, userId });
       if (found) targetProvider = found;
     }
-    const targetModelId = overrideModel || routeCfg.modelId || OLLAMA_DEFAULT_MODEL;
+
+    if (
+      process.env.NODE_ENV === 'production' &&
+      targetProvider.executionMode !== 'browser-direct' &&
+      isLocalOrPrivateUrl(targetProvider.baseUrl)
+    ) {
+      throw new Error(
+        `Local provider "${targetProvider.name}" (${targetProvider.baseUrl}) is unavailable from the deployed backend. Use Cloud AI (NVIDIA Nemotron) or configure Browser-Direct mode / a secure tunnel.`
+      );
+    }
+
+    const cloudCfg = getCloudConfig();
+    const isTargetNvidiaCloud = isNvidiaCloudUrl(targetProvider.baseUrl);
+    const rawTargetModel = overrideModel || routeCfg.modelId || (isTargetNvidiaCloud ? cloudCfg.defaultModel : OLLAMA_DEFAULT_MODEL);
+    const targetModelId =
+      isTargetNvidiaCloud && rawTargetModel === OLLAMA_DEFAULT_MODEL
+        ? cloudCfg.defaultModel
+        : rawTargetModel;
+
     const res = await invokeProviderChat({
       provider: targetProvider,
       modelId: targetModelId,
@@ -410,16 +458,17 @@ export async function executeRoutedTask({
       requiresImage,
       requiresDocument,
     });
+    const execSource = isLocalOrPrivateUrl(targetProvider.baseUrl) ? 'local' : 'cloud';
     await recordAiUsage({
       userId,
       taskKey,
       providerType: res.providerType,
       modelId: res.modelUsed,
-      executionSource: 'local',
+      executionSource: execSource,
       latencyMs: Date.now() - start,
       success: true,
     });
-    return { ...res, executionSource: 'local' };
+    return { ...res, executionSource: execSource };
   };
 
   // Route according to aiMode: 'cloud' | 'local' | 'auto'
@@ -439,12 +488,44 @@ export async function executeRoutedTask({
     }
   }
 
-  // 'auto': Prefer Managed Cloud AI when configured & permitted, else local provider
+  // 'auto': Respect user's selected non-local provider if configured; otherwise use Managed Cloud AI
+  const routeCfg = settings.taskRouting?.[taskKey] || {};
+  let selectedProvider = defaultProvider;
+  if (routeCfg.providerId) {
+    const found = await AIProvider.findOne({ id: routeCfg.providerId, userId });
+    if (found) selectedProvider = found;
+  }
+
+  const isSelectedUserCloudProvider =
+    selectedProvider &&
+    !isLocalOrPrivateUrl(selectedProvider.baseUrl) &&
+    !(isNvidiaCloudUrl(selectedProvider.baseUrl) && !selectedProvider.encryptedApiKey);
+
+  if (isSelectedUserCloudProvider) {
+    if (!cloudPermittedForTask) {
+      throw new Error(
+        'Cloud AI is paused for private documents/journals by your privacy settings. Enable Local AI or allow Cloud processing in AI Settings.'
+      );
+    }
+    try {
+      return await tryLocalOrConfiguredProvider();
+    } catch (providerErr) {
+      if (settings.allowFallback && cloudConfigured && !quota.exceeded) {
+        const fb = await tryCloud();
+        return { ...fb, fallbackUsed: true, primaryError: providerErr.message };
+      }
+      throw providerErr;
+    }
+  }
+
   if (cloudConfigured && cloudPermittedForTask && !quota.exceeded) {
     try {
       return await tryCloud();
     } catch (cloudErr) {
-      if (settings.allowFallback) {
+      if (
+        settings.allowFallback &&
+        !(process.env.NODE_ENV === 'production' && isLocalOrPrivateUrl(defaultProvider.baseUrl))
+      ) {
         const fb = await tryLocalOrConfiguredProvider();
         return { ...fb, fallbackUsed: true, primaryError: cloudErr.message };
       }

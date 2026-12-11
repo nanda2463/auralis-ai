@@ -22,7 +22,7 @@ export function getCloudConfig() {
     defaultModel:
       process.env.AURALIS_CLOUD_MODEL ||
       process.env.NVIDIA_MODEL ||
-      'nvidia/nemotron-mini-4b-instruct',
+      'nvidia/nemotron-3-ultra-550b-a55b',
     fallbackModel:
       process.env.AURALIS_CLOUD_FALLBACK_MODEL || '',
     dailyLimit: Number(process.env.AURALIS_CLOUD_DAILY_LIMIT || 100),
@@ -49,7 +49,7 @@ export const CLOUD_API_KEY =
 export const CLOUD_DEFAULT_MODEL =
   process.env.AURALIS_CLOUD_MODEL ||
   process.env.NVIDIA_MODEL ||
-  'nvidia/nemotron-mini-4b-instruct';
+  'nvidia/nemotron-3-ultra-550b-a55b';
 export const CLOUD_FALLBACK_MODEL =
   process.env.AURALIS_CLOUD_FALLBACK_MODEL || 'meta/llama-3.1-8b-instruct';
 export const CLOUD_DAILY_LIMIT = Number(process.env.AURALIS_CLOUD_DAILY_LIMIT || 100);

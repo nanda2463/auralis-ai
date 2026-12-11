@@ -619,7 +619,7 @@ class AIProviderRecord extends Model {
   declare id: number;
   declare userId: number;
   declare name: string;
-  declare providerType: 'nvidia-nemotron' | 'ollama' | 'lmstudio' | 'openai-compatible' | 'custom';
+  declare providerType: string;
   declare baseUrl: string;
   declare encryptedApiKey: string | null;
   declare executionMode: 'backend' | 'browser-direct';
@@ -642,9 +642,9 @@ AIProviderRecord.init(
     },
     name: { type: DataTypes.STRING(120), allowNull: false },
     providerType: {
-      type: DataTypes.ENUM('nvidia-nemotron', 'ollama', 'lmstudio', 'openai-compatible', 'custom'),
+      type: DataTypes.STRING(50),
       allowNull: false,
-      defaultValue: 'ollama',
+      defaultValue: 'nvidia-nemotron',
     },
     baseUrl: { type: DataTypes.STRING(500), allowNull: false },
     encryptedApiKey: { type: DataTypes.TEXT, allowNull: true },

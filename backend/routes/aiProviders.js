@@ -1,4 +1,5 @@
 import express from 'express';
+import rateLimit from 'express-rate-limit';
 import { protect } from '../middleware/auth.js';
 import AIProvider from '../models/AIProvider.js';
 import AIModel from '../models/AIModel.js';
@@ -8,6 +9,7 @@ import {
   serializeProvider,
   testProviderConnection,
   inferModelCapabilities,
+  isLocalOrPrivateUrl,
   TASK_KEYS,
 } from '../services/aiProviderService.js';
 import { getManagedCloudStatus } from '../services/aiInitService.js';
@@ -17,22 +19,32 @@ import {
   resolveAndValidateEndpoint,
 } from '../utils/cryptoAndSsrf.js';
 
+import {
+  VALID_PROVIDER_TYPES,
+  getProviderAdapter,
+  getSupportedProvidersCatalog,
+} from '../services/providers/adapters.js';
+
 const router = express.Router();
 
-const VALID_PROVIDER_TYPES = [
-  'nvidia-nemotron',
-  'ollama',
-  'lmstudio',
-  'openai-compatible',
-  'custom',
-];
+const providerTestLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 20,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    success: false,
+    code: 'PROVIDER_TEST_RATE_LIMIT',
+    message: 'Too many provider connection tests. Please wait a minute and try again.',
+  },
+});
 
 /**
  * @route   GET /api/ai-providers
  * @desc    List user's AI providers, models, and task routing settings
  * @access  Private
  */
-router.get('/', protect, async (req, res) => {
+const listProvidersHandler = async (req, res) => {
   try {
     const [{ settings }, cloudStatus, providers, models] = await Promise.all([
       ensureUserAIDefaults(req.userId),
@@ -68,29 +80,34 @@ router.get('/', protect, async (req, res) => {
           requestTimeoutMs: settings.requestTimeoutMs || 45000,
         },
         isProductionDeployment: process.env.NODE_ENV === 'production',
+        supportedProviders: getSupportedProvidersCatalog(),
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to load AI providers.' });
   }
-});
+};
+
+router.get('/', protect, listProvidersHandler);
+router.get('/configurations', protect, listProvidersHandler);
 
 /**
  * @route   POST /api/ai-providers/probe
  * @desc    Test an arbitrary endpoint configuration (SSRF-guarded) before saving
  * @access  Private
  */
-router.post('/probe', protect, async (req, res) => {
+const probeProviderHandler = async (req, res) => {
   try {
-    const { providerType = 'ollama', baseUrl, apiKey } = req.body || {};
-    if (!VALID_PROVIDER_TYPES.includes(providerType)) {
+    const { providerType = 'ollama', provider, baseUrl, apiKey } = req.body || {};
+    const resolvedType = provider || providerType;
+    if (!VALID_PROVIDER_TYPES.includes(resolvedType)) {
       return res.status(400).json({ success: false, message: 'Invalid provider type.' });
     }
     if (!baseUrl || !String(baseUrl).trim()) {
       return res.status(400).json({ success: false, message: 'Base endpoint URL is required.' });
     }
     const probe = await testProviderConnection({
-      providerType,
+      providerType: resolvedType,
       baseUrl: String(baseUrl).trim(),
       apiKey: apiKey ? String(apiKey).trim() : null,
     });
@@ -98,14 +115,17 @@ router.post('/probe', protect, async (req, res) => {
   } catch (error) {
     res.status(500).json({ success: false, message: 'Failed to test provider endpoint.' });
   }
-});
+};
+
+router.post('/probe', protect, providerTestLimiter, probeProviderHandler);
+router.post('/test', protect, providerTestLimiter, probeProviderHandler);
 
 /**
  * @route   POST /api/ai-providers
  * @desc    Add a new AI provider for the authenticated user
  * @access  Private
  */
-router.post('/', protect, async (req, res) => {
+const createProviderHandler = async (req, res) => {
   try {
     const {
       name,
@@ -126,8 +146,12 @@ router.post('/', protect, async (req, res) => {
     if (!baseUrl || !String(baseUrl).trim()) {
       return res.status(400).json({ success: false, message: 'Base endpoint URL is required.' });
     }
-    if (providerType === 'openai-compatible' && !String(apiKey || '').trim()) {
-      return res.status(400).json({ success: false, message: 'API key is required for OpenAI-Compatible Cloud providers.' });
+    const adapter = getProviderAdapter(providerType, baseUrl);
+    if (adapter.requiresApiKey && !String(apiKey || '').trim()) {
+      return res.status(400).json({
+        success: false,
+        message: `API key is required for ${adapter.label}.`,
+      });
     }
 
     const ssrf = await resolveAndValidateEndpoint(baseUrl, {
@@ -209,14 +233,141 @@ router.post('/', protect, async (req, res) => {
   } catch (error) {
     res.status(500).json({ success: false, message: 'Unable to save AI provider configuration.' });
   }
-});
+};
+
+router.post('/', protect, createProviderHandler);
+router.post('/configurations', protect, createProviderHandler);
+
+/**
+ * @route   PUT /api/ai-providers/:id
+ * @desc    Update a user-owned AI provider configuration
+ * @access  Private
+ */
+const updateProviderHandler = async (req, res) => {
+  try {
+    const provider = await AIProvider.findOne({ id: req.params.id, userId: req.userId });
+    if (!provider) {
+      return res.status(404).json({ success: false, message: 'AI provider not found.' });
+    }
+
+    const {
+      name,
+      providerType,
+      baseUrl,
+      apiKey,
+      clearApiKey = false,
+      executionMode,
+      manualModelId = '',
+      isDefault,
+    } = req.body || {};
+
+    const nextType = providerType || provider.providerType;
+    if (!VALID_PROVIDER_TYPES.includes(nextType)) {
+      return res.status(400).json({ success: false, message: 'Unsupported provider type.' });
+    }
+
+    const nextExecMode =
+      executionMode === 'browser-direct'
+        ? 'browser-direct'
+        : executionMode === 'backend'
+        ? 'backend'
+        : provider.executionMode || 'backend';
+
+    const nextBaseUrl = baseUrl !== undefined ? String(baseUrl).trim() : provider.baseUrl;
+    const ssrf = await resolveAndValidateEndpoint(nextBaseUrl, {
+      allowLocal: nextExecMode === 'browser-direct' || process.env.NODE_ENV !== 'production',
+    });
+    if (!ssrf.valid) {
+      return res.status(400).json({ success: false, message: ssrf.reason });
+    }
+
+    if (name !== undefined) {
+      if (!String(name).trim() || String(name).trim().length < 2) {
+        return res.status(400).json({ success: false, message: 'Provider name must be at least 2 characters.' });
+      }
+      provider.name = String(name).trim();
+    }
+
+    provider.providerType = nextType;
+    provider.baseUrl = ssrf.normalizedUrl;
+    provider.executionMode = nextExecMode;
+
+    if (clearApiKey) {
+      provider.encryptedApiKey = null;
+    } else if (apiKey && String(apiKey).trim()) {
+      provider.encryptedApiKey = encryptSecret(String(apiKey).trim());
+    }
+
+    if (typeof isDefault === 'boolean') {
+      if (isDefault) {
+        await AIProvider.updateMany({ userId: req.userId }, { isDefault: false });
+      }
+      provider.isDefault = isDefault;
+    }
+
+    const effectiveKey = provider.encryptedApiKey ? decryptSecret(provider.encryptedApiKey) : null;
+    let probe = { available: false, error: null, models: [] };
+    if (nextExecMode === 'backend') {
+      probe = await testProviderConnection({
+        providerType: nextType,
+        baseUrl: ssrf.normalizedUrl,
+        apiKey: effectiveKey,
+      });
+      provider.status = probe.available ? 'connected' : 'disconnected';
+      provider.lastCheckedAt = new Date();
+      provider.lastError = probe.error ? String(probe.error).slice(0, 490) : null;
+    } else {
+      provider.status = 'unknown';
+      provider.lastError = null;
+    }
+
+    await provider.save();
+
+    if (manualModelId && String(manualModelId).trim()) {
+      const cleanModelId = String(manualModelId).trim();
+      const existingModels = await AIModel.find({ userId: req.userId, providerId: provider.id });
+      if (!existingModels.some((m) => m.modelId === cleanModelId)) {
+        await AIModel.create({
+          userId: req.userId,
+          providerId: provider.id,
+          modelId: cleanModelId,
+          displayName: cleanModelId,
+          capabilities: inferModelCapabilities(cleanModelId),
+          contextLength: 16384,
+          isAvailable: true,
+        });
+      }
+    }
+
+    const models = await AIModel.find({ userId: req.userId, providerId: provider.id });
+    res.json({
+      success: true,
+      message:
+        nextExecMode === 'browser-direct'
+          ? 'Provider updated for Browser-Direct mode.'
+          : probe.available
+          ? 'Provider updated and validated.'
+          : 'Provider updated, but connection validation failed.',
+      data: {
+        provider: serializeProvider(provider),
+        models,
+        probe,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Unable to update AI provider.' });
+  }
+};
+
+router.put('/:id', protect, updateProviderHandler);
+router.put('/configurations/:id', protect, updateProviderHandler);
 
 /**
  * @route   POST /api/ai-providers/:id/test
  * @desc    Test connection and refresh available models for a saved provider
  * @access  Private
  */
-router.post('/:id/test', protect, async (req, res) => {
+router.post('/:id/test', protect, providerTestLimiter, async (req, res) => {
   try {
     const provider = await AIProvider.findOne({ id: req.params.id, userId: req.userId });
     if (!provider) {
@@ -275,6 +426,16 @@ router.put('/:id/default', protect, async (req, res) => {
     const provider = await AIProvider.findOne({ id: req.params.id, userId: req.userId });
     if (!provider) {
       return res.status(404).json({ success: false, message: 'AI provider not found.' });
+    }
+    if (
+      process.env.NODE_ENV === 'production' &&
+      provider.executionMode !== 'browser-direct' &&
+      isLocalOrPrivateUrl(provider.baseUrl)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Localhost/private LAN providers cannot be set as the backend default in production. Use Browser-Direct mode or a public HTTPS endpoint.',
+      });
     }
     await AIProvider.updateMany({ userId: req.userId }, { isDefault: false });
     provider.isDefault = true;
@@ -346,12 +507,72 @@ router.put('/routing', protect, async (req, res) => {
   }
 });
 
+router.put('/default', protect, async (req, res) => {
+  try {
+    const providerId = req.body?.providerId || req.body?.id;
+    if (!providerId) {
+      return res.status(400).json({ success: false, message: 'providerId is required.' });
+    }
+    const provider = await AIProvider.findOne({ id: providerId, userId: req.userId });
+    if (!provider) {
+      return res.status(404).json({ success: false, message: 'AI provider not found.' });
+    }
+    if (
+      process.env.NODE_ENV === 'production' &&
+      provider.executionMode !== 'browser-direct' &&
+      isLocalOrPrivateUrl(provider.baseUrl)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: 'Localhost/private LAN providers cannot be set as the backend default in production. Use Browser-Direct mode or a public HTTPS endpoint.',
+      });
+    }
+    await AIProvider.updateMany({ userId: req.userId }, { isDefault: false });
+    provider.isDefault = true;
+    await provider.save();
+
+    res.json({
+      success: true,
+      message: `${provider.name} is now your default provider.`,
+      data: { provider: serializeProvider(provider) },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Unable to update default provider.' });
+  }
+});
+
+router.get('/:provider/models', protect, async (req, res) => {
+  try {
+    const providerType = String(req.params.provider || '').trim();
+    if (!VALID_PROVIDER_TYPES.includes(providerType)) {
+      return res.status(400).json({ success: false, message: 'Unsupported provider type.' });
+    }
+    const adapter = getProviderAdapter(providerType);
+    const savedModels = await AIModel.find({ userId: req.userId }).sort({ createdAt: 1 });
+    const userProviders = await AIProvider.find({ userId: req.userId, providerType });
+    const providerIds = new Set(userProviders.map((p) => Number(p.id)));
+    const userModels = savedModels.filter((m) => providerIds.has(Number(m.providerId)));
+
+    res.json({
+      success: true,
+      data: {
+        provider: providerType,
+        defaultModel: adapter.defaultModel,
+        curatedModels: adapter.curatedModels || [],
+        configuredModels: userModels,
+      },
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: 'Unable to load models for provider.' });
+  }
+});
+
 /**
  * @route   DELETE /api/ai-providers/:id
  * @desc    Remove an AI provider (owned by user)
  * @access  Private
  */
-router.delete('/:id', protect, async (req, res) => {
+const deleteProviderHandler = async (req, res) => {
   try {
     const provider = await AIProvider.findOne({ id: req.params.id, userId: req.userId });
     if (!provider) {
@@ -362,8 +583,11 @@ router.delete('/:id', protect, async (req, res) => {
 
     res.json({ success: true, message: 'Provider removed.' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to remove AI provider.' });
   }
-});
+};
+
+router.delete('/:id', protect, deleteProviderHandler);
+router.delete('/configurations/:id', protect, deleteProviderHandler);
 
 export default router;

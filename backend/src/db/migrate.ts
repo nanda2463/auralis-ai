@@ -53,6 +53,22 @@ async function runMigration() {
     }
   }
 
+  // 3. Expand legacy ai_providers.providerType ENUM to VARCHAR(50) safely (never drops data)
+  try {
+    const aiProvDesc = await qi.describeTable('ai_providers');
+    if (aiProvDesc.providerType && /^enum/i.test(String(aiProvDesc.providerType.type || ''))) {
+      await qi.changeColumn('ai_providers', 'providerType', {
+        type: DataTypes.STRING(50),
+        allowNull: false,
+        defaultValue: 'nvidia-nemotron',
+      });
+      console.log('Expanded ai_providers.providerType to VARCHAR(50) for multi-provider support.');
+    }
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.warn(`Skipped ai_providers.providerType expansion: ${msg}`);
+  }
+
   console.log(`Migration complete cleanly (additive columns added: ${added}).`);
   await sequelize.close();
 }

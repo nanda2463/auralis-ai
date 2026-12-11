@@ -22,37 +22,73 @@ import {
   X,
   Cloud,
   Download,
+  Pencil,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 
 const PROVIDER_PRESETS = {
   'nvidia-nemotron': {
-    label: 'NVIDIA Nemotron',
-    defaultUrl: 'http://127.0.0.1:11434',
-    defaultModel: 'nemotron-mini:4b',
-    hint: 'Local Ollama or NVIDIA NIM-compatible endpoint.',
+    label: 'NVIDIA NIM',
+    defaultUrl: 'https://integrate.api.nvidia.com/v1',
+    defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
+    requiresApiKey: false,
+    hint: 'NVIDIA NIM Cloud API (uses backend NVIDIA_API_KEY if left blank, or your own NVIDIA API key).',
+  },
+  openai: {
+    label: 'OpenAI',
+    defaultUrl: 'https://api.openai.com/v1',
+    defaultModel: 'gpt-4o-mini',
+    requiresApiKey: true,
+    hint: 'Official OpenAI API (/v1/models & /v1/chat/completions). Key is encrypted with AES-256-GCM.',
+  },
+  gemini: {
+    label: 'Google Gemini',
+    defaultUrl: 'https://generativelanguage.googleapis.com/v1beta',
+    defaultModel: 'gemini-2.5-flash',
+    requiresApiKey: true,
+    hint: 'Official Google Gemini API (x-goog-api-key header, generateContent). Key is encrypted at rest.',
+  },
+  anthropic: {
+    label: 'Anthropic Claude',
+    defaultUrl: 'https://api.anthropic.com/v1',
+    defaultModel: 'claude-sonnet-4-20250514',
+    requiresApiKey: true,
+    hint: 'Official Anthropic Messages API (x-api-key header). Key is encrypted at rest.',
+  },
+  openrouter: {
+    label: 'OpenRouter',
+    defaultUrl: 'https://openrouter.ai/api/v1',
+    defaultModel: 'openai/gpt-4o-mini',
+    requiresApiKey: true,
+    hint: 'OpenRouter multi-model gateway. Key is encrypted at rest.',
+  },
+  groq: {
+    label: 'Groq',
+    defaultUrl: 'https://api.groq.com/openai/v1',
+    defaultModel: 'llama-3.3-70b-versatile',
+    requiresApiKey: true,
+    hint: 'Groq ultra-fast inference API. Key is encrypted at rest.',
+  },
+  together: {
+    label: 'Together AI',
+    defaultUrl: 'https://api.together.xyz/v1',
+    defaultModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
+    requiresApiKey: true,
+    hint: 'Together AI open-model inference API. Key is encrypted at rest.',
   },
   ollama: {
-    label: 'Ollama (Local)',
+    label: 'Ollama (Local / Tunnel)',
     defaultUrl: 'http://127.0.0.1:11434',
-    defaultModel: 'llama3.2:3b',
-    hint: 'Ensure Ollama is running (ollama serve). Set OLLAMA_ORIGINS=* for browser-direct access.',
-  },
-  lmstudio: {
-    label: 'LM Studio',
-    defaultUrl: 'http://127.0.0.1:1234',
-    defaultModel: 'local-model',
-    hint: 'Enable Local Server + CORS in LM Studio Developer tab (default port 1234).',
-  },
-  'openai-compatible': {
-    label: 'OpenAI-Compatible Cloud',
-    defaultUrl: 'https://api.openai.com',
-    defaultModel: 'gpt-4o-mini',
-    hint: 'API key is encrypted with AES-256-GCM on the backend and never exposed to the browser.',
+    defaultModel: 'nemotron-mini:4b',
+    requiresApiKey: false,
+    hint: 'Local Ollama (or public HTTPS tunnel). On Render, localhost requires Browser-Direct mode (OLLAMA_ORIGINS=*).',
   },
   custom: {
-    label: 'Custom Compatible Endpoint',
-    defaultUrl: 'https://api.example.com',
+    label: 'Custom OpenAI-Compatible',
+    defaultUrl: 'https://api.example.com/v1',
     defaultModel: 'custom-model',
+    requiresApiKey: false,
     hint: 'Any OpenAI /v1/chat/completions compatible endpoint.',
   },
 };
@@ -104,6 +140,9 @@ const AIModelManager = () => {
   const [probeResult, setProbeResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
+  const [editingProviderId, setEditingProviderId] = useState(null);
+  const [editingHasKey, setEditingHasKey] = useState(false);
+  const [showApiKey, setShowApiKey] = useState(false);
   const addFormRef = useRef(null);
 
   const notify = (message, type = 'info') => {
@@ -139,6 +178,13 @@ const AIModelManager = () => {
         setAllowFallback(Boolean(d.settings?.allowFallback));
         setRequestTimeoutMs(d.settings?.requestTimeoutMs || 45000);
         setIsProdDeploy(Boolean(d.isProductionDeployment));
+        if (d.isProductionDeployment && formType === 'ollama' && !showAddForm) {
+          const nv = PROVIDER_PRESETS['nvidia-nemotron'];
+          setFormType('nvidia-nemotron');
+          setFormName(nv.label);
+          setFormUrl(nv.defaultUrl);
+          setFormModelId(nv.defaultModel);
+        }
       }
     } catch (err) {
       notify(err.response?.data?.message || 'Failed to load AI providers.', 'error');
@@ -153,8 +199,10 @@ const AIModelManager = () => {
 
   const handlePresetChange = (type) => {
     setFormType(type);
-    const p = PROVIDER_PRESETS[type];
-    setFormName(p.label);
+    const p = PROVIDER_PRESETS[type] || PROVIDER_PRESETS.custom;
+    if (!editingProviderId) {
+      setFormName(p.label);
+    }
     setFormUrl(p.defaultUrl);
     setFormModelId(p.defaultModel);
     setProbeResult(null);
@@ -165,6 +213,9 @@ const AIModelManager = () => {
     setShowAddForm((prev) => {
       const next = !prev;
       if (next) {
+        setEditingProviderId(null);
+        setEditingHasKey(false);
+        setFormApiKey('');
         setFormError('');
         setProbeResult(null);
         setTimeout(() => {
@@ -175,10 +226,29 @@ const AIModelManager = () => {
     });
   };
 
-  const validateProviderForm = () => {
+  const startEditProvider = (provider) => {
+    const providerModels = models.filter((m) => m.providerId === provider.id);
+    setEditingProviderId(provider.id);
+    setEditingHasKey(Boolean(provider.hasApiKey));
+    setFormType(PROVIDER_PRESETS[provider.providerType] ? provider.providerType : 'custom');
+    setFormName(provider.name || '');
+    setFormUrl(provider.baseUrl || '');
+    setFormModelId(providerModels[0]?.modelId || '');
+    setFormApiKey('');
+    setFormExecMode(provider.executionMode || 'backend');
+    setFormDefault(Boolean(provider.isDefault));
+    setFormError('');
+    setProbeResult(null);
+    setShowAddForm(true);
+    setTimeout(() => {
+      addFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }, 80);
+  };
+
+  const validateProviderForm = ({ isProbe = false } = {}) => {
     const trimmedName = formName.trim();
     const trimmedUrl = formUrl.trim();
-    if (trimmedName.length < 2) {
+    if (!isProbe && trimmedName.length < 2) {
       return 'Provider name must be at least 2 characters.';
     }
     if (!trimmedUrl) {
@@ -188,13 +258,15 @@ const AIModelManager = () => {
     try {
       parsed = new URL(trimmedUrl);
     } catch {
-      return 'Please enter a valid endpoint URL (e.g. https://api.openai.com).';
+      return 'Please enter a valid endpoint URL (e.g. https://api.openai.com/v1).';
     }
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return 'Endpoint URL must use http:// or https://.';
     }
-    if (formType === 'openai-compatible' && !formApiKey.trim()) {
-      return 'API key is required for OpenAI-Compatible Cloud providers.';
+    const preset = PROVIDER_PRESETS[formType];
+    const keyRequired = preset?.requiresApiKey && !(editingProviderId && editingHasKey);
+    if (keyRequired && !formApiKey.trim()) {
+      return `API key is required for ${preset.label}.`;
     }
     const isLocalHost = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(parsed.hostname.toLowerCase());
     if (isProdDeploy && formExecMode === 'backend' && isLocalHost) {
@@ -204,7 +276,7 @@ const AIModelManager = () => {
   };
 
   const handleProbe = async () => {
-    const validationError = validateProviderForm();
+    const validationError = validateProviderForm({ isProbe: true });
     if (validationError) {
       setFormError(validationError);
       return;
@@ -244,7 +316,7 @@ const AIModelManager = () => {
     setFormError('');
     setSubmitting(true);
     try {
-      const res = await axios.post('/api/ai-providers', {
+      const payload = {
         name: formName.trim(),
         providerType: formType,
         baseUrl: formUrl.trim(),
@@ -252,7 +324,11 @@ const AIModelManager = () => {
         executionMode: formExecMode,
         manualModelId: formModelId.trim(),
         isDefault: formDefault,
-      });
+      };
+      const res = editingProviderId
+        ? await axios.put(`/api/ai-providers/${editingProviderId}`, payload)
+        : await axios.post('/api/ai-providers', payload);
+
       if (res.data?.success) {
         const probe = res.data?.data?.probe;
         const provider = res.data?.data?.provider;
@@ -262,22 +338,27 @@ const AIModelManager = () => {
             'error'
           );
         } else if (provider?.status === 'connected') {
-          notify('AI Provider connected and saved securely.', 'success');
+          notify(
+            editingProviderId ? 'AI Provider updated and connected.' : 'AI Provider connected and saved securely.',
+            'success'
+          );
         } else {
           notify('AI Provider saved. Test connection to validate.', 'info');
         }
         setShowAddForm(false);
+        setEditingProviderId(null);
+        setEditingHasKey(false);
         setFormApiKey('');
         setProbeResult(null);
         setFormError('');
         fetchProviders();
       } else {
-        const msg = res.data?.message || 'Failed to add provider.';
+        const msg = res.data?.message || 'Failed to save provider.';
         setFormError(msg);
         notify(msg, 'error');
       }
     } catch (err) {
-      const msg = err.response?.data?.message || 'Failed to add provider.';
+      const msg = err.response?.data?.message || 'Failed to save provider.';
       setFormError(msg);
       notify(msg, 'error');
     } finally {
@@ -679,11 +760,14 @@ const AIModelManager = () => {
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-lg font-black text-white flex items-center space-x-2">
                   <Server className="w-5 h-5 text-purple-400" />
-                  <span>Register New AI Provider</span>
+                  <span>{editingProviderId ? 'Edit AI Provider' : 'Register New AI Provider'}</span>
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setShowAddForm(false)}
+                  onClick={() => {
+                    setShowAddForm(false);
+                    setEditingProviderId(null);
+                  }}
                   aria-label="Close Add Provider Form"
                   className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
                 >
@@ -698,7 +782,7 @@ const AIModelManager = () => {
                 </div>
               )}
 
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+              <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2">
                 {Object.entries(PROVIDER_PRESETS).map(([key, info]) => (
                   <button
                     key={key}
@@ -716,7 +800,7 @@ const AIModelManager = () => {
               </div>
 
               <p className="text-xs text-cyan-300 bg-cyan-950/30 border border-cyan-500/20 rounded-xl p-3">
-                {PROVIDER_PRESETS[formType].hint}
+                {(PROVIDER_PRESETS[formType] || PROVIDER_PRESETS.custom).hint}
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -756,13 +840,28 @@ const AIModelManager = () => {
                     <KeyRound className="w-3.5 h-3.5 text-amber-400" />
                     <span>API Key (Optional for Local, Encrypted AES-256-GCM)</span>
                   </label>
-                  <input
-                    type="password"
-                    value={formApiKey}
-                    onChange={(e) => setFormApiKey(e.target.value)}
-                    placeholder="sk-..."
-                    className="input-field font-mono text-xs"
-                  />
+                  <div className="relative">
+                    <input
+                      type={showApiKey ? 'text' : 'password'}
+                      value={formApiKey}
+                      onChange={(e) => setFormApiKey(e.target.value)}
+                      placeholder={
+                        editingProviderId && editingHasKey
+                          ? 'Leave blank to keep existing encrypted key'
+                          : 'Enter provider API key...'
+                      }
+                      autoComplete="off"
+                      className="input-field font-mono text-xs pr-10"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowApiKey((v) => !v)}
+                      aria-label={showApiKey ? 'Hide API key' : 'Show API key'}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white cursor-pointer"
+                    >
+                      {showApiKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                    </button>
+                  </div>
                 </div>
               </div>
 
@@ -806,15 +905,35 @@ const AIModelManager = () => {
 
               {probeResult && (
                 <div
-                  className={`p-3 rounded-xl text-xs border ${
+                  className={`p-3 rounded-xl text-xs border space-y-2 ${
                     probeResult.available
                       ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
                       : 'bg-rose-950/40 border-rose-500/40 text-rose-200'
                   }`}
                 >
-                  {probeResult.available
-                    ? `Connection succeeded! Discovered ${probeResult.models?.length || 0} model(s).`
-                    : `Connection failed: ${probeResult.error}`}
+                  <div>
+                    {probeResult.available
+                      ? `Connection succeeded! Discovered ${probeResult.models?.length || 0} model(s).`
+                      : `Connection failed: ${probeResult.error}`}
+                  </div>
+                  {probeResult.available && probeResult.models?.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 pt-1">
+                      {probeResult.models.slice(0, 12).map((m) => (
+                        <button
+                          key={m.modelId}
+                          type="button"
+                          onClick={() => setFormModelId(m.modelId)}
+                          className={`px-2 py-1 rounded-lg border text-[11px] font-mono transition cursor-pointer ${
+                            formModelId === m.modelId
+                              ? 'bg-emerald-500/30 border-emerald-400 text-white'
+                              : 'bg-slate-900/70 border-white/10 text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {m.modelId}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </motion.form>
@@ -880,6 +999,14 @@ const AIModelManager = () => {
                       </div>
 
                       <div className="flex items-center space-x-1.5">
+                        <button
+                          type="button"
+                          onClick={() => startEditProvider(p)}
+                          className="p-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-white/10 text-slate-300 text-xs cursor-pointer"
+                          title="Edit Provider Configuration"
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
+                        </button>
                         <button
                           type="button"
                           onClick={() => handleTestProvider(p.id)}
