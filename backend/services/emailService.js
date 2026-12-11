@@ -1,3 +1,5 @@
+import dns from 'node:dns/promises';
+import net from 'node:net';
 import nodemailer from 'nodemailer';
 import { Resend } from 'resend';
 import { OTP_TTL_MINUTES } from './otpService.js';
@@ -106,23 +108,56 @@ const getResendClient = () => {
   return resendClient;
 };
 
-const getSmtpTransport = () => {
-  const { host, port, user, pass, secure } = getSmtpConfig();
+const resolveSmtpTargetHost = async (host, isGmail) => {
+  if (!isGmail || net.isIP(host) !== 0) {
+    return { connectHost: host, servername: undefined };
+  }
+
+  let addresses;
+  try {
+    addresses = await dns.resolve4(host);
+  } catch (dnsErr) {
+    console.error('[email] Gmail SMTP IPv4 DNS resolution failed:', {
+      host,
+      code: dnsErr?.code || null,
+      message: dnsErr?.message || 'DNS resolution error',
+    });
+    const err = new Error('Unable to resolve Gmail SMTP IPv4 address.');
+    err.code = dnsErr?.code || 'SMTP_DNS_FAILED';
+    throw err;
+  }
+
+  if (!Array.isArray(addresses) || addresses.length === 0) {
+    const err = new Error('No IPv4 addresses returned for Gmail SMTP host.');
+    err.code = 'SMTP_DNS_EMPTY';
+    throw err;
+  }
+
+  return { connectHost: addresses[0], servername: host };
+};
+
+const getSmtpTransport = async () => {
+  const { host, port, user, pass, secure, isGmail } = getSmtpConfig();
   if (!host || !user || !pass) {
     throw new Error(
       'Email delivery is not configured on the server. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM (or RESEND_API_KEY).'
     );
   }
-  const nextKey = `${host}:${port}:${secure}:${user}`;
+
+  const { connectHost, servername } = await resolveSmtpTargetHost(host, isGmail);
+  const nextKey = `${connectHost}:${host}:${port}:${secure}:${user}`;
+
   if (!smtpTransport || smtpTransportKey !== nextKey) {
     smtpTransport = nodemailer.createTransport({
-      host,
+      host: connectHost,
       port,
       secure,
       requireTLS: !secure && port === 587,
       auth: { user, pass },
       tls: {
         minVersion: 'TLSv1.2',
+        rejectUnauthorized: true,
+        ...(servername ? { servername } : {}),
       },
       connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT_MS || 10000),
       greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT_MS || 10000),
@@ -160,7 +195,7 @@ export const sendOtpEmail = async ({ to, name, otp, purpose = 'email_verificatio
 
   if (useSmtpFirst) {
     try {
-      const transport = getSmtpTransport();
+      const transport = await getSmtpTransport();
       const { from, isGmail } = getSmtpConfig();
       await transport.sendMail({
         from,
