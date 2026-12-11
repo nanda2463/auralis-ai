@@ -34,6 +34,7 @@ import moodRoutes from '../routes/mood.js';
 import aiProviderRoutes from '../routes/aiProviders.js';
 import studyPlanRoutes from '../routes/studyPlans.js';
 import environmentRoutes from '../routes/environments.js';
+import diagnosticsRoutes from '../routes/diagnostics.js';
 
 const app = express();
 const PORT = Number(process.env.PORT) || 5000;
@@ -92,6 +93,7 @@ app.use('/api/mood', moodRoutes);
 app.use('/api/ai-providers', aiProviderRoutes);
 app.use('/api/study-plans', studyPlanRoutes);
 app.use('/api/environments', environmentRoutes);
+app.use('/api/diagnostics', diagnosticsRoutes);
 app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
 
 // Health check endpoint
