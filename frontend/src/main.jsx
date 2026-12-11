@@ -8,10 +8,19 @@ import './index.css'
 const rawApiUrl = import.meta.env.VITE_API_URL
   ? String(import.meta.env.VITE_API_URL).trim().replace(/\/+$/, '').replace(/\/api$/i, '')
   : '';
+
 if (rawApiUrl) {
-  axios.defaults.baseURL = rawApiUrl;
+  try {
+    const parsedUrl = new URL(rawApiUrl);
+    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+      throw new Error(`Unsupported protocol: ${parsedUrl.protocol}`);
+    }
+    axios.defaults.baseURL = rawApiUrl;
+  } catch (err) {
+    console.error('[Auralis] Invalid VITE_API_URL configuration:', err?.message || rawApiUrl);
+  }
 } else if (import.meta.env.PROD) {
-  console.error('[Auralis] VITE_API_URL is not configured for this production build. API requests will target the frontend origin.');
+  console.error('[Auralis] VITE_API_URL is not configured for this production build. API requests cannot reach the backend.');
 }
 axios.defaults.timeout = 20000;
 
