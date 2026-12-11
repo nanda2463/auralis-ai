@@ -540,9 +540,20 @@ StudyResourceRecord.init(
     },
     fileSize: { type: DataTypes.INTEGER.UNSIGNED, allowNull: false, defaultValue: 0 },
     storagePath: { type: DataTypes.STRING(500), allowNull: false },
-    extractedText: { type: DataTypes.TEXT('long'), allowNull: false, defaultValue: '' },
+    extractedText: { type: DataTypes.TEXT('long'), allowNull: false },
   },
-  { sequelize, tableName: 'study_resources', indexes: [{ fields: ['userId', 'createdAt'] }] }
+  {
+    sequelize,
+    tableName: 'study_resources',
+    indexes: [{ fields: ['userId', 'createdAt'] }],
+    hooks: {
+      beforeValidate: (record) => {
+        if (record.extractedText === undefined || record.extractedText === null) {
+          record.extractedText = '';
+        }
+      },
+    },
+  }
 );
 
 export const StudyResource = {
