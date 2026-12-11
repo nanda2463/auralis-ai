@@ -1,4 +1,4 @@
-# MindMirror AI
+# Auralis AI
 
 A full-stack, real-time focus, cognitive load, and academic productivity assistant. Track focus sessions, chat with your on-device AI focus coach, solve academic doubts, summarize study resources, and build deep work habits with complete data privacy.
 
