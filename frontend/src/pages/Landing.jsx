@@ -76,11 +76,7 @@ const Landing = () => {
               </span>
             </h1>
 
-            <p className="text-base sm:text-lg text-slate-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
-              An intelligent student companion uniting a Three-Panel Study Studio, multi-model AI routing (NVIDIA Nemotron, Ollama, LM Studio &amp; Cloud), temporal computer vision, and calm wellness reflection.
-            </p>
-
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-2">
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-1">
               <Link to={user ? '/dashboard' : '/signup'} className="btn-primary px-6 py-3 text-sm flex items-center space-x-2">
                 <span>{user ? 'Enter Neural Space' : 'Launch Your Workspace'}</span>
                 <ArrowRight className="w-4 h-4" />
