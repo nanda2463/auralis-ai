@@ -1,5 +1,6 @@
 import dns from 'node:dns/promises';
 import net from 'node:net';
+import { google } from 'googleapis';
 import nodemailer from 'nodemailer';
 import { Resend } from 'resend';
 import { OTP_TTL_MINUTES } from './otpService.js';
@@ -80,6 +81,20 @@ const getResendConfig = () => {
   return { apiKey, from };
 };
 
+const getGmailApiConfig = () => {
+  const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+  const clientSecret = process.env.GOOGLE_CLIENT_SECRET?.trim();
+  const refreshToken = process.env.GOOGLE_REFRESH_TOKEN?.trim();
+  const sender = process.env.SMTP_USER?.trim();
+  const from = process.env.SMTP_FROM?.trim() || (sender ? `Auralis AI <${sender}>` : '');
+  return { clientId, clientSecret, refreshToken, sender, from };
+};
+
+export const isGmailApiConfigured = () => {
+  const { clientId, clientSecret, refreshToken, sender } = getGmailApiConfig();
+  return Boolean(clientId && clientSecret && refreshToken && sender);
+};
+
 export const isResendConfigured = () => Boolean(getResendConfig().apiKey);
 
 export const isSmtpConfigured = () => {
@@ -89,9 +104,10 @@ export const isSmtpConfigured = () => {
 
 export const isEmailConfigured = () => {
   const provider = getEmailProvider();
+  if (provider === 'gmail-api') return isGmailApiConfigured();
   if (provider === 'resend') return isResendConfigured();
   if (provider === 'gmail' || provider === 'smtp') return isSmtpConfigured();
-  return isSmtpConfigured() || isResendConfigured();
+  return isGmailApiConfigured() || isSmtpConfigured() || isResendConfigured();
 };
 
 export const isRealEmailConfigured = () => isEmailConfigured();
@@ -175,10 +191,68 @@ const maskEmailForLog = (email) => {
   return `${local[0]}***@${domain}`;
 };
 
+const buildRawMimeMessage = ({ from, to, subject, html }) => {
+  const encodedSubject = `=?UTF-8?B?${Buffer.from(subject, 'utf8').toString('base64')}?=`;
+  const encodedHtml = Buffer.from(html, 'utf8').toString('base64');
+  const mime = [
+    `From: ${from}`,
+    `To: ${to}`,
+    `Subject: ${encodedSubject}`,
+    'MIME-Version: 1.0',
+    'Content-Type: text/html; charset="UTF-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    encodedHtml,
+  ].join('\r\n');
+  return Buffer.from(mime, 'utf8').toString('base64url');
+};
+
+const sendViaGmailApi = async ({ to, subject, html, purpose }) => {
+  const { clientId, clientSecret, refreshToken, from } = getGmailApiConfig();
+  const oauth2Client = new google.auth.OAuth2(clientId, clientSecret);
+  oauth2Client.setCredentials({ refresh_token: refreshToken });
+
+  const gmail = google.gmail({ version: 'v1', auth: oauth2Client });
+  const raw = buildRawMimeMessage({ from, to, subject, html });
+
+  try {
+    await gmail.users.messages.send({
+      userId: 'me',
+      requestBody: { raw },
+    });
+    console.log(`[email] ${purpose} email delivered via Gmail API to ${maskEmailForLog(to)}`);
+    return { deliveredVia: 'gmail-api' };
+  } catch (apiErr) {
+    const status = Number(apiErr?.code || apiErr?.status || apiErr?.response?.status) || null;
+    const rawMsg = String(apiErr?.message || 'Unknown Gmail API error');
+    const isAuthError =
+      status === 401 ||
+      status === 403 ||
+      /invalid_grant|unauthorized|invalid_client|auth/i.test(rawMsg);
+
+    console.error('[email] Gmail API delivery failed:', {
+      provider: 'gmail-api',
+      purpose,
+      recipient: maskEmailForLog(to),
+      status,
+      reason: apiErr?.errors?.[0]?.reason || null,
+      code: isAuthError ? 'GMAIL_API_AUTH_ERROR' : 'GMAIL_API_DELIVERY_FAILED',
+    });
+
+    const safeErr = new Error(
+      isAuthError
+        ? 'Gmail API authentication failed. Check Google OAuth2 credentials and refresh token.'
+        : 'Unable to deliver email via Gmail API. Please try again shortly.'
+    );
+    safeErr.code = isAuthError ? 'GMAIL_API_AUTH_ERROR' : 'GMAIL_API_DELIVERY_FAILED';
+    throw safeErr;
+  }
+};
+
 export const sendOtpEmail = async ({ to, name, otp, purpose = 'email_verification' }) => {
   if (!isEmailConfigured()) {
     throw new Error(
-      'Email delivery is not configured. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM (or RESEND_API_KEY) on the backend.'
+      'Email delivery is not configured. Configure EMAIL_PROVIDER=gmail-api (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN, SMTP_USER), SMTP_*, or RESEND_API_KEY on the backend.'
     );
   }
 
@@ -190,6 +264,10 @@ export const sendOtpEmail = async ({ to, name, otp, purpose = 'email_verificatio
   const html = buildAuralisOtpHtml({ name, otp, purpose });
 
   const provider = getEmailProvider();
+  if (provider === 'gmail-api' || (provider === '' && isGmailApiConfigured())) {
+    return sendViaGmailApi({ to: recipient, subject, html, purpose });
+  }
+
   const useSmtpFirst = provider !== 'resend' && isSmtpConfigured();
   const allowResendFallback = provider === '' || provider === 'resend';
 

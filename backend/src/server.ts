@@ -8,6 +8,7 @@ import type { Server } from 'node:http';
 import { connectDB, isDbConnected } from './config/db.js';
 import {
   isEmailConfigured,
+  isGmailApiConfigured,
   isResendConfigured,
   isSmtpConfigured,
 } from '../services/emailService.js';
@@ -160,6 +161,7 @@ const assertProductionSecurityConfig = (): void => {
     );
   } else {
     const activeProviders = [
+      isGmailApiConfigured() ? 'Gmail API' : null,
       isSmtpConfigured() ? 'SMTP' : null,
       isResendConfigured() ? 'Resend' : null,
     ].filter(Boolean);
