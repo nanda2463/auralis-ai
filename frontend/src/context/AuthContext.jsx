@@ -3,6 +3,57 @@ import axios from 'axios';
 
 const AuthContext = createContext();
 
+const isMisconfiguredProdApi = () => import.meta.env.PROD && !axios.defaults.baseURL;
+
+const formatAuthRequestError = (error, fallbackMessage) => {
+  if (isMisconfiguredProdApi()) {
+    return {
+      success: false,
+      code: 'API_URL_NOT_CONFIGURED',
+      message: 'Authentication service URL is not configured for this deployment. Please contact support.',
+    };
+  }
+
+  if (!error.response) {
+    const isTimeout = error.code === 'ECONNABORTED';
+    return {
+      success: false,
+      code: isTimeout ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
+      message: isTimeout
+        ? 'The authentication server took too long to respond. Please try again.'
+        : 'Unable to reach the authentication server. Please check your connection and try again.',
+    };
+  }
+
+  const { data, status } = error.response;
+  const isJsonPayload = data && typeof data === 'object';
+
+  if (status >= 500 && (!isJsonPayload || !data.message)) {
+    return {
+      success: false,
+      code: 'SERVER_UNAVAILABLE',
+      message: 'Authentication service is temporarily unavailable. Please try again shortly.',
+    };
+  }
+
+  if (!isJsonPayload) {
+    return {
+      success: false,
+      code: 'INVALID_SERVER_RESPONSE',
+      message: `Unexpected response from authentication server (HTTP ${status}). Please try again.`,
+    };
+  }
+
+  return {
+    success: false,
+    code: data.code,
+    retryAfterSec: data.retryAfterSec,
+    requiresVerification: Boolean(data.requiresVerification),
+    email: data.email,
+    message: data.message || fallbackMessage,
+  };
+};
+
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (!context) {
@@ -91,20 +142,10 @@ export const AuthProvider = ({ children }) => {
 
       return { success: true };
     } catch (error) {
-      const data = error.response?.data;
-      const status = error.response?.status;
-      if (!error.response || (status >= 500 && !data?.message)) {
-        return {
-          success: false,
-          message: 'Unable to reach the authentication server. Please verify the backend is running.',
-        };
-      }
+      const formatted = formatAuthRequestError(error, 'Login failed. Please check your credentials.');
       return {
-        success: false,
-        code: data?.code,
-        requiresVerification: Boolean(data?.requiresVerification),
-        email: data?.email || email,
-        message: data?.message || 'Login failed. Please check your credentials.',
+        ...formatted,
+        email: formatted.email || email,
       };
     }
   };
@@ -116,6 +157,15 @@ export const AuthProvider = ({ children }) => {
         email: String(email || '').trim(),
         password,
       });
+
+      if (!response.data || typeof response.data !== 'object') {
+        return {
+          success: false,
+          message: isMisconfiguredProdApi()
+            ? 'Authentication service URL is not configured for this deployment. Please contact support.'
+            : 'Unexpected response from authentication server.',
+        };
+      }
 
       const data = response.data?.data;
       if (response.data?.requiresVerification) {
@@ -146,20 +196,7 @@ export const AuthProvider = ({ children }) => {
         message: response.data.message || 'Account created successfully!',
       };
     } catch (error) {
-      const data = error.response?.data;
-      const status = error.response?.status;
-      if (!error.response || (status >= 500 && !data?.message)) {
-        return {
-          success: false,
-          message: 'Unable to reach the authentication server. Please verify the backend is running.',
-        };
-      }
-      return {
-        success: false,
-        code: data?.code,
-        retryAfterSec: data?.retryAfterSec,
-        message: data?.message || 'Unable to create account. Please try again.',
-      };
+      return formatAuthRequestError(error, 'Unable to create account. Please try again.');
     }
   };
 
@@ -174,12 +211,7 @@ export const AuthProvider = ({ children }) => {
         message: response.data?.message || 'Email verified successfully.',
       };
     } catch (error) {
-      const data = error.response?.data;
-      return {
-        success: false,
-        code: data?.code,
-        message: data?.message || 'Verification failed. Please check the code and try again.',
-      };
+      return formatAuthRequestError(error, 'Verification failed. Please check the code and try again.');
     }
   };
 
@@ -195,12 +227,7 @@ export const AuthProvider = ({ children }) => {
         message: response.data?.message || 'Verification code sent.',
       };
     } catch (error) {
-      const data = error.response?.data;
-      return {
-        success: false,
-        retryAfterSec: data?.retryAfterSec,
-        message: data?.message || 'Unable to resend verification code.',
-      };
+      return formatAuthRequestError(error, 'Unable to resend verification code.');
     }
   };
 
@@ -217,11 +244,7 @@ export const AuthProvider = ({ children }) => {
           'If an account with that email exists, a password reset code has been sent.',
       };
     } catch (error) {
-      const data = error.response?.data;
-      return {
-        success: false,
-        message: data?.message || 'Unable to process password reset request.',
-      };
+      return formatAuthRequestError(error, 'Unable to process password reset request.');
     }
   };
 
@@ -237,12 +260,7 @@ export const AuthProvider = ({ children }) => {
         message: response.data?.message || 'Reset code verified.',
       };
     } catch (error) {
-      const data = error.response?.data;
-      return {
-        success: false,
-        code: data?.code,
-        message: data?.message || 'Invalid or expired reset code.',
-      };
+      return formatAuthRequestError(error, 'Invalid or expired reset code.');
     }
   };
 
@@ -258,11 +276,7 @@ export const AuthProvider = ({ children }) => {
         message: response.data?.message || 'Password updated successfully.',
       };
     } catch (error) {
-      const data = error.response?.data;
-      return {
-        success: false,
-        message: data?.message || 'Unable to reset password.',
-      };
+      return formatAuthRequestError(error, 'Unable to reset password.');
     }
   };
 

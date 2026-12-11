@@ -53,6 +53,24 @@ async function verifyDatabase() {
     console.log(`All ${EXPECTED_TABLES.length} expected InnoDB tables are present.`);
   }
 
+  const requiredColumns: Record<string, string[]> = {
+    users: ['id', 'name', 'email', 'password', 'isVerified', 'otpLastSentAt', 'passwordChangedAt'],
+    auth_otps: ['id', 'userId', 'email', 'purpose', 'otpHash', 'resetTokenHash', 'attempts', 'expiresAt', 'consumedAt', 'invalidatedAt'],
+  };
+
+  const qi = sequelize.getQueryInterface();
+  for (const [table, cols] of Object.entries(requiredColumns)) {
+    if (!existing.has(table)) continue;
+    const desc = await qi.describeTable(table);
+    const missingCols = cols.filter((c) => !desc[c]);
+    if (missingCols.length > 0) {
+      console.warn(`Missing required columns in "${table}": ${missingCols.join(', ')}`);
+      console.warn('Run `npm run db:migrate` to add missing columns safely.');
+    } else {
+      console.log(`Verified required auth columns on "${table}".`);
+    }
+  }
+
   await sequelize.close();
 }
 

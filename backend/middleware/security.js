@@ -89,7 +89,10 @@ export const getCorsOptions = () => {
   ];
 
   const allowedOrigins = allowedOriginsEnv
-    ? allowedOriginsEnv.split(',').map((o) => o.trim())
+    ? allowedOriginsEnv
+        .split(',')
+        .map((o) => o.trim().replace(/\/+$/, ''))
+        .filter(Boolean)
     : defaultOrigins;
 
   return {

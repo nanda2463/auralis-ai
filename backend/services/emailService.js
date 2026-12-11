@@ -1,7 +1,11 @@
 import nodemailer from 'nodemailer';
+import { Resend } from 'resend';
 import { OTP_TTL_MINUTES } from './otpService.js';
 
 let smtpTransport = null;
+let smtpTransportKey = '';
+let resendClient = null;
+let resendClientKey = '';
 
 const escapeHtml = (value) =>
   String(value || '')
@@ -57,53 +61,132 @@ const getSmtpConfig = () => {
   return { host, port, user, pass, from, secure };
 };
 
+const getResendConfig = () => {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  const from =
+    process.env.RESEND_FROM?.trim() ||
+    process.env.SMTP_FROM?.trim() ||
+    'Auralis AI <onboarding@resend.dev>';
+  return { apiKey, from };
+};
+
+export const isResendConfigured = () => Boolean(getResendConfig().apiKey);
+
 export const isSmtpConfigured = () => {
   const { host, user, pass } = getSmtpConfig();
   return Boolean(host && user && pass);
 };
 
-export const isRealEmailConfigured = () => isSmtpConfigured();
+export const isEmailConfigured = () => isSmtpConfigured() || isResendConfigured();
+
+export const isRealEmailConfigured = () => isEmailConfigured();
+
+const getResendClient = () => {
+  const { apiKey } = getResendConfig();
+  if (!apiKey) {
+    throw new Error('RESEND_API_KEY is not configured.');
+  }
+  if (!resendClient || resendClientKey !== apiKey) {
+    resendClient = new Resend(apiKey);
+    resendClientKey = apiKey;
+  }
+  return resendClient;
+};
 
 const getSmtpTransport = () => {
   const { host, port, user, pass, secure } = getSmtpConfig();
   if (!host || !user || !pass) {
     throw new Error(
-      'Email delivery is not configured on the server. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM.'
+      'Email delivery is not configured on the server. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM (or RESEND_API_KEY).'
     );
   }
-  if (!smtpTransport) {
+  const nextKey = `${host}:${port}:${secure}:${user}`;
+  if (!smtpTransport || smtpTransportKey !== nextKey) {
     smtpTransport = nodemailer.createTransport({
       host,
       port,
       secure,
       auth: { user, pass },
+      connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT_MS || 10000),
+      greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT_MS || 10000),
+      socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT_MS || 15000),
     });
+    smtpTransportKey = nextKey;
   }
   return smtpTransport;
 };
 
+const maskEmailForLog = (email) => {
+  const str = String(email || '').trim().toLowerCase();
+  const [local, domain] = str.split('@');
+  if (!local || !domain) return '[invalid-email]';
+  return `${local[0]}***@${domain}`;
+};
+
 export const sendOtpEmail = async ({ to, name, otp, purpose = 'email_verification' }) => {
-  if (!isSmtpConfigured()) {
+  if (!isEmailConfigured()) {
     throw new Error(
-      'SMTP email delivery is not configured. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM on the backend.'
+      'Email delivery is not configured. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM (or RESEND_API_KEY) on the backend.'
     );
   }
 
-  const transport = getSmtpTransport();
-  const { from } = getSmtpConfig();
   const recipient = String(to).trim().toLowerCase();
   const subject =
     purpose === 'password_reset'
       ? 'Auralis AI — Password Reset Verification Code'
       : 'Auralis AI — Verify Your Email Address';
+  const html = buildAuralisOtpHtml({ name, otp, purpose });
 
-  await transport.sendMail({
-    from,
-    to: recipient,
-    subject,
-    html: buildAuralisOtpHtml({ name, otp, purpose }),
-  });
+  if (isSmtpConfigured()) {
+    try {
+      const transport = getSmtpTransport();
+      const { from } = getSmtpConfig();
+      await transport.sendMail({
+        from,
+        to: recipient,
+        subject,
+        html,
+      });
+      console.log(`[email] ${purpose} email delivered via SMTP to ${maskEmailForLog(recipient)}`);
+      return { deliveredVia: 'smtp' };
+    } catch (smtpErr) {
+      console.error('[email] SMTP delivery failed:', {
+        purpose,
+        recipient: maskEmailForLog(recipient),
+        code: smtpErr?.code || null,
+        responseCode: smtpErr?.responseCode || null,
+        command: smtpErr?.command || null,
+        message: smtpErr?.message || 'Unknown SMTP error',
+      });
+      if (!isResendConfigured()) {
+        throw smtpErr;
+      }
+    }
+  }
 
-  console.log(`[email] ${purpose} email delivered to ${recipient}`);
-  return { deliveredVia: 'smtp' };
+  try {
+    const resend = getResendClient();
+    const { from } = getResendConfig();
+    const result = await resend.emails.send({
+      from,
+      to: recipient,
+      subject,
+      html,
+    });
+    if (result?.error) {
+      const resendError = new Error(result.error.message || 'Resend email delivery failed');
+      resendError.name = result.error.name || 'ResendError';
+      throw resendError;
+    }
+    console.log(`[email] ${purpose} email delivered via Resend to ${maskEmailForLog(recipient)}`);
+    return { deliveredVia: 'resend' };
+  } catch (resendErr) {
+    console.error('[email] Resend delivery failed:', {
+      purpose,
+      recipient: maskEmailForLog(recipient),
+      name: resendErr?.name || null,
+      message: resendErr?.message || 'Unknown Resend error',
+    });
+    throw resendErr;
+  }
 };

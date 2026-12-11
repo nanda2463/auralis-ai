@@ -119,32 +119,39 @@ const wrapUser = (user: UserRecord | null) => {
 };
 
 export const User = {
-  findOne(filter: { email: string }) {
+  findOne(filter: { email: string }, options?: { transaction?: import('sequelize').Transaction }) {
     return UserRecord.findOne({
       where: { email: String(filter.email).toLowerCase() },
+      ...(options?.transaction ? { transaction: options.transaction } : {}),
     }).then(wrapUser);
   },
   findById(id: string | number) {
     return createFindByIdQuery(UserRecord, id);
   },
-  async create(data: {
-    name: string;
-    email: string;
-    password: string;
-    isVerified?: boolean;
-    otp?: string | null;
-    otpExpires?: Date | null;
-    otpLastSentAt?: Date | null;
-  }) {
-    const user = await UserRecord.create({
-      name: data.name,
-      email: data.email.toLowerCase(),
-      password: data.password,
-      isVerified: data.isVerified ?? true,
-      otp: data.otp ?? null,
-      otpExpires: data.otpExpires ?? null,
-      otpLastSentAt: data.otpLastSentAt ?? null,
-    });
+  async create(
+    data: {
+      name: string;
+      email: string;
+      password: string;
+      isVerified?: boolean;
+      otp?: string | null;
+      otpExpires?: Date | null;
+      otpLastSentAt?: Date | null;
+    },
+    options?: { transaction?: import('sequelize').Transaction }
+  ) {
+    const user = await UserRecord.create(
+      {
+        name: data.name,
+        email: data.email.toLowerCase(),
+        password: data.password,
+        isVerified: data.isVerified ?? false,
+        otp: data.otp ?? null,
+        otpExpires: data.otpExpires ?? null,
+        otpLastSentAt: data.otpLastSentAt ?? null,
+      },
+      options?.transaction ? { transaction: options.transaction } : undefined
+    );
     return wrapUser(user)!;
   },
 };
@@ -1412,8 +1419,11 @@ AuthOtpRecord.init(
 );
 
 export const AuthOtp = {
-  create(data: Record<string, unknown>) {
-    return AuthOtpRecord.create(data).then((row) => wrapRecord(row)!);
+  create(data: Record<string, unknown>, options?: { transaction?: import('sequelize').Transaction }) {
+    return AuthOtpRecord.create(
+      data,
+      options?.transaction ? { transaction: options.transaction } : undefined
+    ).then((row) => wrapRecord(row)!);
   },
   findOne(filter: Record<string, unknown>) {
     return createFindOneQuery(AuthOtpRecord, filter);
@@ -1421,7 +1431,11 @@ export const AuthOtp = {
   find(filter: Record<string, unknown> = {}) {
     return createFindQuery(AuthOtpRecord, filter);
   },
-  async invalidateActive(email: string, purpose: 'email_verification' | 'password_reset') {
+  async invalidateActive(
+    email: string,
+    purpose: 'email_verification' | 'password_reset',
+    options?: { transaction?: import('sequelize').Transaction }
+  ) {
     return AuthOtpRecord.update(
       { invalidatedAt: new Date() },
       {
@@ -1431,6 +1445,7 @@ export const AuthOtp = {
           consumedAt: null,
           invalidatedAt: null,
         },
+        ...(options?.transaction ? { transaction: options.transaction } : {}),
       }
     );
   },

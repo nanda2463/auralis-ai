@@ -1,5 +1,6 @@
 import express from 'express';
 import jwt from 'jsonwebtoken';
+import { sequelize } from '../src/db/connection.js';
 import User from '../models/User.js';
 import AuthOtp from '../models/AuthOtp.js';
 import {
@@ -18,7 +19,7 @@ import {
   OTP_TTL_MINUTES,
   RESEND_COOLDOWN_SECONDS,
 } from '../services/otpService.js';
-import { sendOtpEmail, isSmtpConfigured } from '../services/emailService.js';
+import { sendOtpEmail, isEmailConfigured } from '../services/emailService.js';
 import { protect } from '../middleware/auth.js';
 import { authLimiter } from '../middleware/security.js';
 import { rateLimitResend } from '../middleware/rateLimitResend.js';
@@ -67,33 +68,76 @@ const formatUser = (user) => ({
   isVerified: Boolean(user.isVerified),
 });
 
-const issueAndSendOtp = async ({ user, email, name, purpose }) => {
-  if (!isSmtpConfigured()) {
+const logAuthError = (context, error) => {
+  const errCode = error?.parent?.code || error?.original?.code || error?.code || null;
+  const errno = error?.parent?.errno || error?.original?.errno || null;
+  const sqlState = error?.parent?.sqlState || error?.original?.sqlState || null;
+  console.error(`[auth] ${context} failed:`, {
+    name: error?.name || 'Error',
+    statusCode: error?.statusCode || null,
+    code: errCode,
+    errno,
+    sqlState,
+    message: error?.message || 'Unknown error',
+  });
+};
+
+const classifyDatabaseError = (error) => {
+  const errName = String(error?.name || '');
+  const errCode = error?.parent?.code || error?.original?.code || error?.code || '';
+  if (errName === 'SequelizeUniqueConstraintError') {
+    return { status: 409, message: 'An account with this email already exists' };
+  }
+  if (
+    errName.startsWith('SequelizeConnection') ||
+    ['ECONNREFUSED', 'ETIMEDOUT', 'PROTOCOL_CONNECTION_LOST', 'ECONNRESET', 'ENOTFOUND'].includes(errCode)
+  ) {
+    return { status: 503, message: 'Database service is unavailable. Please try again shortly.' };
+  }
+  if (
+    errName === 'SequelizeDatabaseError' &&
+    ['ER_NO_SUCH_TABLE', 'ER_BAD_FIELD_ERROR'].includes(errCode)
+  ) {
+    return { status: 503, message: 'Database schema is not ready. Please contact support.' };
+  }
+  return null;
+};
+
+const issueAndSendOtp = async ({ user, email, name, purpose, previousOtpLastSentAt = null }) => {
+  if (!isEmailConfigured()) {
     const err = new Error(
-      'Email verification service is not configured on this server. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM.'
+      'Email verification service is not configured on this server. Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS, and SMTP_FROM (or RESEND_API_KEY).'
     );
     err.statusCode = 503;
     throw err;
   }
 
-  await AuthOtp.invalidateActive(email, purpose);
-
   const otp = generateOtp();
-  const otpRecord = await AuthOtp.create({
-    userId: user._id ?? user.id,
-    email,
-    purpose,
-    otpHash: hashOtp(email, purpose, otp),
-    attempts: 0,
-    expiresAt: getOtpExpiry(),
+  const otpRecord = await sequelize.transaction(async (transaction) => {
+    await AuthOtp.invalidateActive(email, purpose, { transaction });
+    return AuthOtp.create(
+      {
+        userId: user._id ?? user.id,
+        email,
+        purpose,
+        otpHash: hashOtp(email, purpose, otp),
+        attempts: 0,
+        expiresAt: getOtpExpiry(),
+      },
+      { transaction }
+    );
   });
 
   try {
     await sendOtpEmail({ to: email, name, otp, purpose });
   } catch (deliveryErr) {
     otpRecord.invalidatedAt = new Date();
-    await otpRecord.save();
-    const err = new Error('Unable to deliver verification email. Please verify SMTP settings and try again.');
+    await otpRecord.save().catch(() => {});
+    if (previousOtpLastSentAt !== undefined) {
+      user.otpLastSentAt = previousOtpLastSentAt;
+      await user.save().catch(() => {});
+    }
+    const err = new Error('Unable to deliver verification email. Please try again shortly.');
     err.statusCode = 503;
     err.cause = deliveryErr;
     throw err;
@@ -205,51 +249,68 @@ const registerHandler = async (req, res) => {
       });
     }
 
-    const existingUser = await User.findOne({ email: normalizedEmail });
-
-    if (existingUser?.isVerified) {
-      return res.status(409).json({
+    if (!isEmailConfigured()) {
+      return res.status(503).json({
         success: false,
-        message: 'An account with this email already exists',
+        code: 'EMAIL_SERVICE_UNCONFIGURED',
+        message: 'Email verification service is not configured on this server. Please contact support.',
       });
     }
 
-    if (existingUser && !canResendOtp(existingUser.otpLastSentAt)) {
-      const retryAfterSec = resendCooldownRemainingSec(existingUser.otpLastSentAt);
-      return res.status(429).json({
-        success: false,
-        code: 'RESEND_COOLDOWN',
-        retryAfterSec,
-        message: `Please wait ${retryAfterSec}s before requesting another verification code.`,
-      });
-    }
+    const { user, previousOtpLastSentAt } = await sequelize.transaction(async (transaction) => {
+      const existingUser = await User.findOne({ email: normalizedEmail }, { transaction });
 
-    let user;
-    if (existingUser) {
-      existingUser.name = trimmedName;
-      existingUser.password = password;
-      existingUser.isVerified = false;
-      existingUser.otp = null;
-      existingUser.otpExpires = null;
-      existingUser.otpLastSentAt = new Date();
-      user = await existingUser.save();
-    } else {
-      user = await User.create({
-        name: trimmedName,
-        email: normalizedEmail,
-        password,
-        isVerified: false,
-        otp: null,
-        otpExpires: null,
-        otpLastSentAt: new Date(),
-      });
-    }
+      if (existingUser?.isVerified) {
+        const conflictErr = new Error('An account with this email already exists');
+        conflictErr.statusCode = 409;
+        throw conflictErr;
+      }
+
+      if (existingUser && !canResendOtp(existingUser.otpLastSentAt)) {
+        const retryAfterSec = resendCooldownRemainingSec(existingUser.otpLastSentAt);
+        const cooldownErr = new Error(
+          `Please wait ${retryAfterSec}s before requesting another verification code.`
+        );
+        cooldownErr.statusCode = 429;
+        cooldownErr.code = 'RESEND_COOLDOWN';
+        cooldownErr.retryAfterSec = retryAfterSec;
+        throw cooldownErr;
+      }
+
+      const prevSentAt = existingUser ? existingUser.otpLastSentAt ?? null : null;
+      let savedUser;
+      if (existingUser) {
+        existingUser.name = trimmedName;
+        existingUser.password = password;
+        existingUser.isVerified = false;
+        existingUser.otp = null;
+        existingUser.otpExpires = null;
+        existingUser.otpLastSentAt = new Date();
+        savedUser = await existingUser.save({ transaction });
+      } else {
+        savedUser = await User.create(
+          {
+            name: trimmedName,
+            email: normalizedEmail,
+            password,
+            isVerified: false,
+            otp: null,
+            otpExpires: null,
+            otpLastSentAt: new Date(),
+          },
+          { transaction }
+        );
+      }
+
+      return { user: savedUser, previousOtpLastSentAt: prevSentAt };
+    });
 
     await issueAndSendOtp({
       user,
       email: normalizedEmail,
       name: trimmedName,
       purpose: 'email_verification',
+      previousOtpLastSentAt,
     });
 
     return res.status(201).json({
@@ -263,27 +324,32 @@ const registerHandler = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Register error:', error);
+    if (error?.statusCode === 409) {
+      return res.status(409).json({
+        success: false,
+        message: error.message,
+      });
+    }
+    if (error?.statusCode === 429) {
+      return res.status(429).json({
+        success: false,
+        code: error.code || 'RESEND_COOLDOWN',
+        retryAfterSec: error.retryAfterSec,
+        message: error.message,
+      });
+    }
+    logAuthError('register', error);
     if (error?.statusCode === 503) {
       return res.status(503).json({
         success: false,
         message: error.message,
       });
     }
-    if (error?.name === 'SequelizeUniqueConstraintError') {
-      return res.status(409).json({
+    const dbErr = classifyDatabaseError(error);
+    if (dbErr) {
+      return res.status(dbErr.status).json({
         success: false,
-        message: 'An account with this email already exists',
-      });
-    }
-    const errCode = error?.parent?.code || error?.code;
-    if (
-      String(error?.name || '').startsWith('SequelizeConnection') ||
-      ['ECONNREFUSED', 'ETIMEDOUT', 'PROTOCOL_CONNECTION_LOST'].includes(errCode)
-    ) {
-      return res.status(503).json({
-        success: false,
-        message: 'Database service is unavailable. Please try again shortly.',
+        message: dbErr.message,
       });
     }
     res.status(500).json({
@@ -346,7 +412,11 @@ router.post('/verify-otp', authLimiter, async (req, res) => {
       message: 'Email verified successfully. You can now sign in.',
     });
   } catch (error) {
-    console.error('Verify OTP error:', error);
+    logAuthError('verify-otp', error);
+    const dbErr = classifyDatabaseError(error);
+    if (dbErr) {
+      return res.status(dbErr.status).json({ success: false, message: dbErr.message });
+    }
     res.status(500).json({ success: false, message: 'Unable to verify code. Please try again.' });
   }
 });
@@ -368,7 +438,7 @@ router.post('/resend-otp', authLimiter, rateLimitResend, async (req, res) => {
     const user = await User.findOne({ email: normalizedEmail });
 
     if (purpose === 'password_reset') {
-      if (!isSmtpConfigured()) {
+      if (!isEmailConfigured()) {
         return res.status(503).json({
           success: false,
           message: 'Email delivery is not configured on this server.',
@@ -384,9 +454,16 @@ router.post('/resend-otp', authLimiter, rateLimitResend, async (req, res) => {
             message: `Please wait ${retryAfterSec}s before requesting another code.`,
           });
         }
+        const prevSentAt = user.otpLastSentAt ?? null;
         user.otpLastSentAt = new Date();
         await user.save();
-        await issueAndSendOtp({ user, email: normalizedEmail, name: user.name, purpose: 'password_reset' });
+        await issueAndSendOtp({
+          user,
+          email: normalizedEmail,
+          name: user.name,
+          purpose: 'password_reset',
+          previousOtpLastSentAt: prevSentAt,
+        });
       }
       return res.json({
         success: true,
@@ -401,6 +478,12 @@ router.post('/resend-otp', authLimiter, rateLimitResend, async (req, res) => {
     if (user.isVerified) {
       return res.status(400).json({ success: false, message: 'This email is already verified. Please sign in.' });
     }
+    if (!isEmailConfigured()) {
+      return res.status(503).json({
+        success: false,
+        message: 'Email delivery is not configured on this server.',
+      });
+    }
     if (!canResendOtp(user.otpLastSentAt)) {
       const retryAfterSec = resendCooldownRemainingSec(user.otpLastSentAt);
       return res.status(429).json({
@@ -411,9 +494,16 @@ router.post('/resend-otp', authLimiter, rateLimitResend, async (req, res) => {
       });
     }
 
+    const prevSentAt = user.otpLastSentAt ?? null;
     user.otpLastSentAt = new Date();
     await user.save();
-    await issueAndSendOtp({ user, email: normalizedEmail, name: user.name, purpose: 'email_verification' });
+    await issueAndSendOtp({
+      user,
+      email: normalizedEmail,
+      name: user.name,
+      purpose: 'email_verification',
+      previousOtpLastSentAt: prevSentAt,
+    });
 
     res.json({
       success: true,
@@ -424,10 +514,14 @@ router.post('/resend-otp', authLimiter, rateLimitResend, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Resend OTP error:', error);
+    logAuthError('resend-otp', error);
+    const dbErr = classifyDatabaseError(error);
+    if (dbErr) {
+      return res.status(dbErr.status).json({ success: false, message: dbErr.message });
+    }
     res.status(error?.statusCode || 500).json({
       success: false,
-      message: error.message || 'Failed to resend verification code.',
+      message: error?.statusCode ? error.message : 'Failed to resend verification code.',
     });
   }
 });
@@ -511,7 +605,11 @@ const loginHandler = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Login error:', error);
+    logAuthError('login', error);
+    const dbErr = classifyDatabaseError(error);
+    if (dbErr) {
+      return res.status(dbErr.status).json({ success: false, message: dbErr.message });
+    }
     res.status(500).json({
       success: false,
       message: 'Server error during login',
@@ -531,7 +629,7 @@ router.post('/forgot-password', authLimiter, rateLimitResend, async (req, res) =
       return res.status(400).json({ success: false, message: 'Please provide a valid email address.' });
     }
 
-    if (!isSmtpConfigured()) {
+    if (!isEmailConfigured()) {
       return res.status(503).json({
         success: false,
         message: 'Email delivery is not configured on this server.',
@@ -540,6 +638,7 @@ router.post('/forgot-password', authLimiter, rateLimitResend, async (req, res) =
 
     const user = await User.findOne({ email: normalizedEmail });
     if (user && canResendOtp(user.otpLastSentAt)) {
+      const prevSentAt = user.otpLastSentAt ?? null;
       user.otpLastSentAt = new Date();
       await user.save();
       await issueAndSendOtp({
@@ -547,6 +646,7 @@ router.post('/forgot-password', authLimiter, rateLimitResend, async (req, res) =
         email: normalizedEmail,
         name: user.name,
         purpose: 'password_reset',
+        previousOtpLastSentAt: prevSentAt,
       });
     }
 
@@ -556,10 +656,14 @@ router.post('/forgot-password', authLimiter, rateLimitResend, async (req, res) =
       data: { resendCooldownSeconds: RESEND_COOLDOWN_SECONDS },
     });
   } catch (error) {
-    console.error('Forgot password error:', error);
+    logAuthError('forgot-password', error);
+    const dbErr = classifyDatabaseError(error);
+    if (dbErr) {
+      return res.status(dbErr.status).json({ success: false, message: dbErr.message });
+    }
     res.status(error?.statusCode || 500).json({
       success: false,
-      message: error.message || 'Unable to process password reset request.',
+      message: error?.statusCode ? error.message : 'Unable to process password reset request.',
     });
   }
 });
@@ -602,7 +706,7 @@ router.post('/verify-reset-otp', authLimiter, async (req, res) => {
       data: { resetToken },
     });
   } catch (error) {
-    console.error('Verify reset OTP error:', error);
+    logAuthError('verify-reset-otp', error);
     res.status(500).json({ success: false, message: 'Unable to verify reset code.' });
   }
 });
@@ -667,7 +771,7 @@ router.post('/reset-password', authLimiter, async (req, res) => {
       message: 'Password updated successfully. Please sign in with your new password.',
     });
   } catch (error) {
-    console.error('Reset password error:', error);
+    logAuthError('reset-password', error);
     res.status(500).json({ success: false, message: 'Unable to reset password.' });
   }
 });
@@ -686,7 +790,8 @@ router.get('/me', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    logAuthError('me', error);
+    res.status(500).json({ success: false, message: 'Unable to load user profile.' });
   }
 });
 

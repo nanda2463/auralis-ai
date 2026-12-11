@@ -6,6 +6,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Server } from 'node:http';
 import { connectDB, isDbConnected } from './config/db.js';
+import { isEmailConfigured } from '../services/emailService.js';
 import {
   apiLimiter,
   aiLimiter,
@@ -145,6 +146,12 @@ const assertProductionSecurityConfig = (): void => {
   const corsOrigin = process.env.CORS_ORIGIN?.trim() || '';
   if (!corsOrigin || corsOrigin === '*') {
     throw new Error('Production startup aborted: CORS_ORIGIN must list explicit frontend origin(s), not "*".');
+  }
+
+  if (!isEmailConfigured()) {
+    console.warn(
+      '[startup] WARNING: Neither SMTP (SMTP_HOST/SMTP_USER/SMTP_PASS) nor RESEND_API_KEY is configured. Account registration and OTP emails will return 503 until email delivery is configured.'
+    );
   }
 };
 
