@@ -6,7 +6,11 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Server } from 'node:http';
 import { connectDB, isDbConnected } from './config/db.js';
-import { isEmailConfigured } from '../services/emailService.js';
+import {
+  isEmailConfigured,
+  isResendConfigured,
+  isSmtpConfigured,
+} from '../services/emailService.js';
 import {
   apiLimiter,
   aiLimiter,
@@ -152,6 +156,22 @@ const assertProductionSecurityConfig = (): void => {
     console.warn(
       '[startup] WARNING: Neither SMTP (SMTP_HOST/SMTP_USER/SMTP_PASS) nor RESEND_API_KEY is configured. Account registration and OTP emails will return 503 until email delivery is configured.'
     );
+  } else {
+    const activeProviders = [
+      isSmtpConfigured() ? 'SMTP' : null,
+      isResendConfigured() ? 'Resend' : null,
+    ].filter(Boolean);
+    console.log(`[startup] Email delivery enabled via: ${activeProviders.join(' + ')}`);
+
+    if (
+      isResendConfigured() &&
+      !process.env.RESEND_FROM?.trim() &&
+      !process.env.SMTP_FROM?.trim()
+    ) {
+      console.warn(
+        '[startup] WARNING: RESEND_API_KEY is set without RESEND_FROM or SMTP_FROM. Falling back to onboarding@resend.dev, which only delivers to your Resend account email.'
+      );
+    }
   }
 };
 

@@ -4,8 +4,10 @@ import axios from 'axios'
 import App from './App.jsx'
 import './index.css'
 
-// Production: set VITE_API_URL in Netlify/Vercel env vars (e.g. https://your-api.onrender.com)
-const rawApiUrl = import.meta.env.VITE_API_URL ? String(import.meta.env.VITE_API_URL).trim().replace(/\/+$/, '') : '';
+// Production: set VITE_API_URL in Netlify env vars (e.g. https://auralisai.onrender.com)
+const rawApiUrl = import.meta.env.VITE_API_URL
+  ? String(import.meta.env.VITE_API_URL).trim().replace(/\/+$/, '').replace(/\/api$/i, '')
+  : '';
 if (rawApiUrl) {
   axios.defaults.baseURL = rawApiUrl;
 } else if (import.meta.env.PROD) {
