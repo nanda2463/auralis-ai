@@ -135,7 +135,7 @@ const AIModelManager = () => {
   const [formApiKey, setFormApiKey] = useState('');
   const [formModelId, setFormModelId] = useState('nemotron-mini:4b');
   const [formExecMode, setFormExecMode] = useState('backend');
-  const [formDefault, setFormDefault] = useState(false);
+  const [formDefault, setFormDefault] = useState(true);
   const [probing, setProbing] = useState(false);
   const [probeResult, setProbeResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
@@ -216,6 +216,7 @@ const AIModelManager = () => {
         setEditingProviderId(null);
         setEditingHasKey(false);
         setFormApiKey('');
+        setFormDefault(true);
         setFormError('');
         setProbeResult(null);
         setTimeout(() => {
@@ -503,7 +504,7 @@ const AIModelManager = () => {
             <div className="grid grid-cols-3 gap-2">
               {[
                 { id: 'auto', label: 'Automatic', desc: 'Cloud default + local when ready' },
-                { id: 'cloud', label: 'Cloud AI', desc: 'Managed Auralis Cloud' },
+                { id: 'cloud', label: 'Cloud AI', desc: 'User BYOK / Cloud AI' },
                 { id: 'local', label: 'Local AI', desc: 'On-device Ollama / LM Studio' },
               ].map((opt) => {
                 const active = (readiness?.aiMode || 'auto') === opt.id;

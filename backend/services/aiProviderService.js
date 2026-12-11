@@ -360,6 +360,7 @@ export async function executeRoutedTask({
   messages,
   temperature = 0.4,
   overrideModel = null,
+  providerId = null,
   requiresImage = false,
   requiresDocument = false,
 }) {
@@ -401,7 +402,11 @@ export async function executeRoutedTask({
   const start = Date.now();
 
   const tryCloud = async () => {
-    if (!cloudConfigured) throw new Error('Managed Cloud AI is not configured on this server.');
+    if (!cloudConfigured) {
+      throw new Error(
+        'No AI provider is configured for your account. Add an API key in AI Model Manager to continue.'
+      );
+    }
     if (!cloudPermittedForTask) {
       throw new Error(
         'Cloud AI is paused for private documents/journals by your privacy settings. Enable Local AI or allow Cloud processing in AI Settings.'
@@ -438,13 +443,40 @@ export async function executeRoutedTask({
     return res;
   };
 
-  const tryLocalOrConfiguredProvider = async () => {
-    const routeCfg = settings.taskRouting?.[taskKey] || {};
-    let targetProvider = defaultProvider;
-    if (routeCfg.providerId) {
-      const found = await AIProvider.findOne({ id: routeCfg.providerId, userId });
-      if (found) targetProvider = found;
+  // Resolve user's selected provider for this task (explicit override -> taskRouting -> defaultProvider -> any saved BYOK key)
+  const routeCfg = settings.taskRouting?.[taskKey] || {};
+  let selectedProvider = defaultProvider;
+  const requestedProviderId = providerId || routeCfg.providerId;
+  if (requestedProviderId) {
+    const found = await AIProvider.findOne({ id: requestedProviderId, userId });
+    if (found) selectedProvider = found;
+  }
+
+  const isPlaceholderWithoutKey = (p) =>
+    Boolean(p && isNvidiaCloudUrl(p.baseUrl) && !p.encryptedApiKey);
+
+  if (!selectedProvider || isPlaceholderWithoutKey(selectedProvider)) {
+    const userProviders = await AIProvider.find({ userId }).sort({ isDefault: -1, createdAt: 1 });
+    const isProd = process.env.NODE_ENV === 'production';
+    const byokCandidate =
+      userProviders.find(
+        (p) =>
+          p.encryptedApiKey &&
+          p.status === 'connected' &&
+          (!isProd || p.executionMode === 'browser-direct' || !isLocalOrPrivateUrl(p.baseUrl))
+      ) ||
+      userProviders.find(
+        (p) =>
+          p.encryptedApiKey &&
+          (!isProd || p.executionMode === 'browser-direct' || !isLocalOrPrivateUrl(p.baseUrl))
+      );
+    if (byokCandidate) {
+      selectedProvider = byokCandidate;
     }
+  }
+
+  const tryLocalOrConfiguredProvider = async () => {
+    const targetProvider = selectedProvider;
 
     if (!targetProvider) {
       throw new Error(
@@ -494,18 +526,10 @@ export async function executeRoutedTask({
     return { ...res, executionSource: execSource };
   };
 
-  // Resolve user's selected provider for this task
-  const routeCfg = settings.taskRouting?.[taskKey] || {};
-  let selectedProvider = defaultProvider;
-  if (routeCfg.providerId) {
-    const found = await AIProvider.findOne({ id: routeCfg.providerId, userId });
-    if (found) selectedProvider = found;
-  }
-
   const isSelectedUserCloudProvider =
     selectedProvider &&
     !isLocalOrPrivateUrl(selectedProvider.baseUrl) &&
-    !(isNvidiaCloudUrl(selectedProvider.baseUrl) && !selectedProvider.encryptedApiKey);
+    !isPlaceholderWithoutKey(selectedProvider);
 
   // Route according to aiMode: 'cloud' | 'local' | 'auto'
   // Never silently fall back to another provider.

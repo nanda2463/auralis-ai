@@ -22,12 +22,13 @@ export function formatAiChatError(err, fallbackMsg = 'Unable to reach Auralis AI
 /**
  * General AI Assistant -> POST /api/ai/chat
  */
-export async function sendGeneralChat({ messages, model, signal }) {
+export async function sendGeneralChat({ messages, model, providerId, signal }) {
   const res = await axios.post(
     '/api/ai/chat',
     {
       messages,
       model: model || undefined,
+      providerId: providerId || undefined,
     },
     { timeout: AI_CHAT_TIMEOUT_MS, signal }
   );

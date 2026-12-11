@@ -208,6 +208,7 @@ export const chatWithLlmWithMeta = async (messages = [], systemInstruction = '',
       messages: formattedMessages,
       temperature: options.temperature ?? 0.5,
       overrideModel: options.model || null,
+      providerId: options.providerId || null,
     });
     if (routed?.content) {
       return {

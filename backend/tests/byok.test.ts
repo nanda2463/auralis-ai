@@ -143,6 +143,22 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
     if (urlStr.endsWith('/models')) {
       return new Response(JSON.stringify({ data: [{ id: 'nvidia/nemotron-3-ultra-550b-a55b' }] }), { status: 200 });
     }
+    if (urlStr.includes('generativelanguage.googleapis.com')) {
+      if (urlStr.includes('/models?')) {
+        return new Response(
+          JSON.stringify({
+            models: [{ name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash' }],
+          }),
+          { status: 200 }
+        );
+      }
+      return new Response(
+        JSON.stringify({
+          candidates: [{ content: { parts: [{ text: 'BYOK Gemini response' }] } }],
+        }),
+        { status: 200 }
+      );
+    }
     if (urlStr.includes('integrate.api.nvidia.com')) {
       return new Response(
         JSON.stringify({
@@ -250,4 +266,69 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
     headers: { Authorization: `Bearer ${user2Token}` },
   });
   assert.equal(u2Delete.status, 404);
+
+  // User 3: aiMode='cloud' with stale unkeyed NVIDIA placeholder must NOT throw "Managed Cloud AI is not configured on this server."
+  const user3Token = jwt.sign({ userId: 303 }, process.env.JWT_SECRET!);
+  const placeholderId = provSeq++;
+  const placeholderRow = {
+    id: placeholderId,
+    userId: 303,
+    name: 'NVIDIA Nemotron Cloud',
+    providerType: 'nvidia-nemotron',
+    baseUrl: 'https://integrate.api.nvidia.com/v1',
+    encryptedApiKey: null,
+    executionMode: 'backend',
+    isDefault: true,
+    status: 'unknown',
+    save: async function () { return this; },
+    get: function () { return this; },
+    toJSON: function () { return this; },
+  };
+  providers.push(placeholderRow);
+  settingsByUser.set(303, {
+    userId: 303,
+    aiMode: 'cloud',
+    allowCloudForPrivateDocs: true,
+    taskRouting: { generalAssistant: { providerId: placeholderId, modelId: 'nvidia/nemotron-3-ultra-550b-a55b' } },
+    save: async function () { return this; },
+    get: function () { return this; },
+  });
+
+  await assert.rejects(
+    () =>
+      executeRoutedTask({
+        userId: 303,
+        taskKey: 'generalAssistant',
+        messages: [{ role: 'user', content: 'Hello' }],
+      }),
+    /No AI provider is configured for your account/
+  );
+
+  // User 3 adds Gemini BYOK with isDefault: false -> auto-promotes & routes in cloud mode
+  const u3Create = await origFetch(baseUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user3Token}` },
+    body: JSON.stringify({
+      name: 'User 3 Gemini BYOK',
+      providerType: 'gemini',
+      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
+      apiKey: 'AIza-user3-secret-key',
+      manualModelId: 'gemini-2.5-flash',
+      isDefault: false,
+    }),
+  });
+  assert.equal(u3Create.status, 201);
+  const u3Body = await u3Create.json();
+  assert.equal(u3Body.data.provider.isDefault, true);
+  assert.equal(u3Body.data.provider.status, 'connected');
+
+  const u3Chat = await executeRoutedTask({
+    userId: 303,
+    taskKey: 'generalAssistant',
+    messages: [{ role: 'user', content: 'Test BYOK cloud routing' }],
+  });
+  assert.equal(u3Chat.providerType, 'gemini');
+  assert.equal(u3Chat.providerName, 'User 3 Gemini BYOK');
+  assert.equal(u3Chat.modelUsed, 'gemini-2.5-flash');
+  assert.equal(u3Chat.executionSource, 'cloud');
 });

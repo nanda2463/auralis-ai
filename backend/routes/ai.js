@@ -66,7 +66,7 @@ router.get('/models', async (_req, res) => {
  */
 router.post('/chat', protect, async (req, res) => {
   try {
-    const { messages = [], systemPrompt, model } = req.body;
+    const { messages = [], systemPrompt, model, providerId } = req.body;
     if (!messages.length && !req.body.prompt) {
       return res.status(400).json({ success: false, message: 'Message or prompt is required' });
     }
@@ -81,6 +81,7 @@ router.post('/chat', protect, async (req, res) => {
 
     const result = await chatWithLlm(chatMessages, defaultSystem, {
       model,
+      providerId: providerId || null,
       userId: req.userId,
       taskKey: 'generalAssistant',
       returnMeta: true,

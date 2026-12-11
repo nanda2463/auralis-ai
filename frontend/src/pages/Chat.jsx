@@ -219,9 +219,11 @@ const Chat = () => {
     const slowTimer = setTimeout(() => setSlowNotice(true), 8000);
 
     try {
+      const matchedModel = availableModels.find((m) => m.modelId === selectedModel);
       const data = await sendGeneralChat({
         messages: conversationMessages.map((m) => ({ role: m.role, content: m.content })),
         model: selectedModel || undefined,
+        providerId: matchedModel?.providerId || undefined,
         signal: controller.signal,
       });
 
@@ -230,7 +232,7 @@ const Chat = () => {
       }
 
       const meta =
-        import.meta.env.DEV && (data.provider || data.model)
+        data.provider || data.model
           ? {
               provider: data.provider,
               model: data.model,

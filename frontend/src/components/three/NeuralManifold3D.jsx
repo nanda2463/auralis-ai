@@ -134,50 +134,111 @@ const PARTICLE_FRAGMENT = `
   }
 `;
 
+function createGlowTexture(stops) {
+  const size = 128;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  stops.forEach(([offset, color]) => grad.addColorStop(offset, color));
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, size, size);
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createAuralisCoreEmblem() {
   const group = new THREE.Group();
 
   // Extruded A-aperture matching AuralisLogo
   const shape = new THREE.Shape();
-  shape.moveTo(0, 0.34);
-  shape.lineTo(-0.27, -0.26);
-  shape.lineTo(-0.12, -0.26);
-  shape.lineTo(0, 0.02);
-  shape.lineTo(0.12, -0.26);
-  shape.lineTo(0.27, -0.26);
+  shape.moveTo(0, 0.36);
+  shape.lineTo(-0.28, -0.26);
+  shape.lineTo(-0.13, -0.26);
+  shape.lineTo(0, 0.03);
+  shape.lineTo(0.13, -0.26);
+  shape.lineTo(0.28, -0.26);
   shape.closePath();
 
   const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
-    depth: 0.06,
+    depth: 0.07,
     bevelEnabled: true,
-    bevelThickness: 0.018,
-    bevelSize: 0.015,
+    bevelThickness: 0.02,
+    bevelSize: 0.016,
     bevelSegments: 3,
   });
   extrudeGeo.center();
 
   const emblemMat = new THREE.MeshStandardMaterial({
-    color: 0xe0f2fe,
-    emissive: 0x22d3ee,
-    emissiveIntensity: 1.35,
-    metalness: 0.55,
-    roughness: 0.15,
+    color: 0xffffff,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 2.1,
+    metalness: 0.4,
+    roughness: 0.1,
   });
   const emblemMesh = new THREE.Mesh(extrudeGeo, emblemMat);
 
   // Glowing focal node inside the A-aperture
-  const nodeGeo = new THREE.SphereGeometry(0.065, 24, 24);
+  const nodeGeo = new THREE.SphereGeometry(0.068, 24, 24);
   const nodeMat = new THREE.MeshStandardMaterial({
     color: 0xffffff,
-    emissive: 0x38bdf8,
-    emissiveIntensity: 2.0,
-    roughness: 0.1,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 2.8,
+    roughness: 0.08,
   });
   const nodeMesh = new THREE.Mesh(nodeGeo, nodeMat);
-  nodeMesh.position.set(0, -0.14, 0);
+  nodeMesh.position.set(0, -0.145, 0.02);
 
-  group.add(emblemMesh, nodeMesh);
-  return { group, extrudeGeo, emblemMat, nodeGeo, nodeMat };
+  // Signature Auralis orbital horizon arcs framing the A-aperture
+  const arcGeo1 = new THREE.TorusGeometry(0.45, 0.026, 16, 48, Math.PI * 1.15);
+  const arcMat1 = new THREE.MeshStandardMaterial({
+    color: 0xbae6fd,
+    emissive: 0x22d3ee,
+    emissiveIntensity: 2.0,
+    roughness: 0.12,
+  });
+  const arc1 = new THREE.Mesh(arcGeo1, arcMat1);
+  arc1.rotation.z = 0.55;
+
+  const arcGeo2 = new THREE.TorusGeometry(0.45, 0.018, 16, 48, Math.PI * 0.95);
+  const arcMat2 = new THREE.MeshStandardMaterial({
+    color: 0xddd6fe,
+    emissive: 0xa855f7,
+    emissiveIntensity: 1.7,
+    roughness: 0.15,
+  });
+  const arc2 = new THREE.Mesh(arcGeo2, arcMat2);
+  arc2.rotation.z = 0.55 + Math.PI;
+
+  // Volumetric core glow behind the logo
+  const coreGlowTex = createGlowTexture([
+    [0, 'rgba(255, 255, 255, 0.95)'],
+    [0.2, 'rgba(56, 189, 248, 0.8)'],
+    [0.5, 'rgba(168, 85, 247, 0.42)'],
+    [1, 'rgba(15, 23, 42, 0)'],
+  ]);
+  const coreGlowMat = new THREE.SpriteMaterial({
+    map: coreGlowTex,
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  const coreGlowSprite = new THREE.Sprite(coreGlowMat);
+  coreGlowSprite.scale.set(1.45, 1.45, 1);
+
+  group.add(coreGlowSprite, arc1, arc2, emblemMesh, nodeMesh);
+  return {
+    group,
+    extrudeGeo,
+    emblemMat,
+    nodeGeo,
+    nodeMat,
+    extraGeos: [arcGeo1, arcGeo2],
+    extraMats: [arcMat1, arcMat2, coreGlowMat],
+    extraTex: [coreGlowTex],
+  };
 }
 
 function createAperturePort(cyanMat, violetMat, chromeMat) {
@@ -410,41 +471,63 @@ const NeuralManifold3D = ({
     rootGroup.add(shellGroup);
     scene.add(rootGroup);
 
-    // Materials for sculpted glass & chrome plates
+    // Materials for sculpted glass & chrome containment shell
     const chromeMat = new THREE.MeshPhysicalMaterial({
-      color: 0xcbd5e1,
-      metalness: 0.78,
-      roughness: 0.16,
+      color: 0xe2e8f0,
+      metalness: 0.88,
+      roughness: 0.12,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.08,
+      clearcoatRoughness: 0.05,
+      envMapIntensity: 1.85,
       transparent: true,
-      opacity: 0.82,
+      opacity: 0.9,
       side: THREE.DoubleSide,
     });
 
     const glassPlateMat = new THREE.MeshPhysicalMaterial({
-      color: 0x93c5fd,
-      metalness: 0.2,
-      roughness: 0.08,
+      color: 0xbae6fd,
+      metalness: 0.32,
+      roughness: 0.06,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.05,
+      clearcoatRoughness: 0.04,
+      envMapIntensity: 1.75,
       transparent: true,
       opacity: 0.34,
+      depthWrite: false,
       side: THREE.DoubleSide,
     });
 
     const glassSphereGeo = new THREE.SphereGeometry(1.03, 56, 56);
     const glassSphereMat = new THREE.MeshPhysicalMaterial({
-      color: 0xbae6fd,
-      metalness: 0.1,
-      roughness: 0.06,
+      color: 0xcffafe,
+      metalness: 0.12,
+      roughness: 0.04,
       clearcoat: 1.0,
-      clearcoatRoughness: 0.04,
+      clearcoatRoughness: 0.03,
+      envMapIntensity: 1.6,
       transparent: true,
-      opacity: 0.2,
+      opacity: 0.14,
       depthWrite: false,
     });
     const glassSphere = new THREE.Mesh(glassSphereGeo, glassSphereMat);
+
+    // Outer volumetric space aura behind the orb
+    const outerAuraTex = createGlowTexture([
+      [0, 'rgba(34, 211, 238, 0.42)'],
+      [0.35, 'rgba(139, 92, 246, 0.25)'],
+      [0.7, 'rgba(37, 99, 235, 0.08)'],
+      [1, 'rgba(2, 6, 23, 0)'],
+    ]);
+    const outerAuraMat = new THREE.SpriteMaterial({
+      map: outerAuraTex,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const outerAuraSprite = new THREE.Sprite(outerAuraMat);
+    outerAuraSprite.scale.set(3.45, 3.45, 1);
+    outerAuraSprite.position.z = -0.6;
+    scene.add(outerAuraSprite);
 
     const cyanMat = new THREE.MeshStandardMaterial({
       color: 0x67e8f9,
@@ -686,6 +769,11 @@ const NeuralManifold3D = ({
       emblem.emblemMat.dispose();
       emblem.nodeGeo.dispose();
       emblem.nodeMat.dispose();
+      emblem.extraGeos.forEach((g) => g.dispose());
+      emblem.extraMats.forEach((m) => m.dispose());
+      emblem.extraTex.forEach((t) => t.dispose());
+      outerAuraMat.dispose();
+      outerAuraTex.dispose();
       sculpted.geometries.forEach((g) => g.dispose());
       particles.geometry.dispose();
       particles.material.dispose();

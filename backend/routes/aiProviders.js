@@ -174,11 +174,21 @@ const createProviderHandler = async (req, res) => {
       return res.status(400).json({ success: false, message: ssrf.reason });
     }
 
-    if (isDefault) {
-      await AIProvider.updateMany({ userId: req.userId }, { isDefault: false });
+    const encryptedKey = apiKey && String(apiKey).trim() ? encryptSecret(String(apiKey)) : null;
+
+    // Auto-promote to default if requested OR if user has no existing default provider with an API key
+    let shouldBeDefault = Boolean(isDefault);
+    if (!shouldBeDefault && encryptedKey) {
+      const existingDefaults = await AIProvider.find({ userId: req.userId, isDefault: true });
+      const hasKeyedDefault = existingDefaults.some((p) => Boolean(p.encryptedApiKey));
+      if (!hasKeyedDefault) {
+        shouldBeDefault = true;
+      }
     }
 
-    const encryptedKey = apiKey && String(apiKey).trim() ? encryptSecret(String(apiKey)) : null;
+    if (shouldBeDefault) {
+      await AIProvider.updateMany({ userId: req.userId }, { isDefault: false });
+    }
 
     // Test connection if backend mode
     let probe = { available: false, error: null, models: [] };
@@ -197,7 +207,7 @@ const createProviderHandler = async (req, res) => {
       baseUrl: ssrf.normalizedUrl,
       encryptedApiKey: encryptedKey,
       executionMode: executionMode === 'browser-direct' ? 'browser-direct' : 'backend',
-      isDefault: Boolean(isDefault),
+      isDefault: shouldBeDefault,
       status: executionMode === 'browser-direct' ? 'unknown' : probe.available ? 'connected' : 'disconnected',
       lastCheckedAt: executionMode === 'backend' ? new Date() : null,
       lastError: probe.error ? String(probe.error).slice(0, 490) : null,
