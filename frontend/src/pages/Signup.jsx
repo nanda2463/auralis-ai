@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import AuralisLogo from '../components/AuralisLogo';
 import { motion } from 'framer-motion';
 import {
-  Sparkles,
   User,
   Mail,
   Lock,
@@ -96,11 +96,7 @@ const Signup = () => {
         className="glass-panel max-w-md w-full p-8 border-purple-500/20 shadow-2xl relative"
       >
         <div className="text-center mb-8">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-emerald-400 p-[1.5px] mx-auto shadow-lg shadow-purple-500/30 flex items-center justify-center mb-3">
-            <div className="w-full h-full bg-slate-950 rounded-[14px] flex items-center justify-center">
-              <Sparkles className="w-6 h-6 text-purple-400" />
-            </div>
-          </div>
+          <AuralisLogo className="w-12 h-12 mx-auto mb-3" />
           <h2 className="text-2xl font-black text-white tracking-tight">Create Your Account</h2>
           <p className="text-xs text-slate-400 mt-1">
             Begin your personalized cognitive wellness journey

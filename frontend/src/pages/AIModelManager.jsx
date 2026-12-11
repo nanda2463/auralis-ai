@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import axios from 'axios';
 import { motion, AnimatePresence } from 'framer-motion';
 import Navbar from '../components/Navbar';
@@ -103,6 +103,8 @@ const AIModelManager = () => {
   const [probing, setProbing] = useState(false);
   const [probeResult, setProbeResult] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+  const addFormRef = useRef(null);
 
   const notify = (message, type = 'info') => {
     setToast({ message, type });
@@ -156,22 +158,73 @@ const AIModelManager = () => {
     setFormUrl(p.defaultUrl);
     setFormModelId(p.defaultModel);
     setProbeResult(null);
+    setFormError('');
+  };
+
+  const toggleAddForm = () => {
+    setShowAddForm((prev) => {
+      const next = !prev;
+      if (next) {
+        setFormError('');
+        setProbeResult(null);
+        setTimeout(() => {
+          addFormRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        }, 80);
+      }
+      return next;
+    });
+  };
+
+  const validateProviderForm = () => {
+    const trimmedName = formName.trim();
+    const trimmedUrl = formUrl.trim();
+    if (trimmedName.length < 2) {
+      return 'Provider name must be at least 2 characters.';
+    }
+    if (!trimmedUrl) {
+      return 'Base endpoint URL is required.';
+    }
+    let parsed;
+    try {
+      parsed = new URL(trimmedUrl);
+    } catch {
+      return 'Please enter a valid endpoint URL (e.g. https://api.openai.com).';
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+      return 'Endpoint URL must use http:// or https://.';
+    }
+    if (formType === 'openai-compatible' && !formApiKey.trim()) {
+      return 'API key is required for OpenAI-Compatible Cloud providers.';
+    }
+    const isLocalHost = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(parsed.hostname.toLowerCase());
+    if (isProdDeploy && formExecMode === 'backend' && isLocalHost) {
+      return 'Localhost endpoints cannot be reached from the cloud backend. Switch to Browser-Direct mode or enter a public HTTPS endpoint.';
+    }
+    return '';
   };
 
   const handleProbe = async () => {
+    const validationError = validateProviderForm();
+    if (validationError) {
+      setFormError(validationError);
+      return;
+    }
+    setFormError('');
     setProbing(true);
     setProbeResult(null);
     try {
       const res = await axios.post('/api/ai-providers/probe', {
         providerType: formType,
-        baseUrl: formUrl,
-        apiKey: formApiKey,
+        baseUrl: formUrl.trim(),
+        apiKey: formApiKey.trim(),
       });
       setProbeResult(res.data?.data);
     } catch (err) {
+      const msg = err.response?.data?.message || 'Connection test failed.';
+      setFormError(msg);
       setProbeResult({
         available: false,
-        error: err.response?.data?.message || 'Probe failed.',
+        error: msg,
         models: [],
       });
     } finally {
@@ -181,26 +234,52 @@ const AIModelManager = () => {
 
   const handleAddProvider = async (e) => {
     e.preventDefault();
+    const validationError = validateProviderForm();
+    if (validationError) {
+      setFormError(validationError);
+      notify(validationError, 'error');
+      return;
+    }
+
+    setFormError('');
     setSubmitting(true);
     try {
       const res = await axios.post('/api/ai-providers', {
-        name: formName,
+        name: formName.trim(),
         providerType: formType,
-        baseUrl: formUrl,
-        apiKey: formApiKey,
+        baseUrl: formUrl.trim(),
+        apiKey: formApiKey.trim(),
         executionMode: formExecMode,
-        manualModelId: formModelId,
+        manualModelId: formModelId.trim(),
         isDefault: formDefault,
       });
       if (res.data?.success) {
-        notify('AI Provider added securely.', 'success');
+        const probe = res.data?.data?.probe;
+        const provider = res.data?.data?.provider;
+        if (formExecMode === 'backend' && probe && !probe.available) {
+          notify(
+            `Provider saved as disconnected: ${probe.error || 'Connection validation failed.'}`,
+            'error'
+          );
+        } else if (provider?.status === 'connected') {
+          notify('AI Provider connected and saved securely.', 'success');
+        } else {
+          notify('AI Provider saved. Test connection to validate.', 'info');
+        }
         setShowAddForm(false);
         setFormApiKey('');
         setProbeResult(null);
+        setFormError('');
         fetchProviders();
+      } else {
+        const msg = res.data?.message || 'Failed to add provider.';
+        setFormError(msg);
+        notify(msg, 'error');
       }
     } catch (err) {
-      notify(err.response?.data?.message || 'Failed to add provider.', 'error');
+      const msg = err.response?.data?.message || 'Failed to add provider.';
+      setFormError(msg);
+      notify(msg, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -317,7 +396,7 @@ const AIModelManager = () => {
             </button>
             <button
               type="button"
-              onClick={() => setShowAddForm((v) => !v)}
+              onClick={toggleAddForm}
               className="btn-primary text-xs py-2.5 px-5 flex items-center space-x-2 w-fit"
             >
               <Plus className="w-4 h-4" />
@@ -589,16 +668,35 @@ const AIModelManager = () => {
         <AnimatePresence>
           {showAddForm && (
             <motion.form
+              key="add-provider-form"
+              ref={addFormRef}
               initial={{ opacity: 0, y: -12 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
               onSubmit={handleAddProvider}
               className="glass-panel p-6 sm:p-8 space-y-5 border-purple-500/40"
             >
-              <h3 className="text-lg font-black text-white flex items-center space-x-2">
-                <Server className="w-5 h-5 text-purple-400" />
-                <span>Register New AI Provider</span>
-              </h3>
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-lg font-black text-white flex items-center space-x-2">
+                  <Server className="w-5 h-5 text-purple-400" />
+                  <span>Register New AI Provider</span>
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setShowAddForm(false)}
+                  aria-label="Close Add Provider Form"
+                  className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+
+              {formError && (
+                <div className="p-3 rounded-xl text-xs border bg-rose-950/60 border-rose-500/40 text-rose-200 flex items-center space-x-2">
+                  <AlertCircle className="w-4 h-4 shrink-0 text-rose-400" />
+                  <span>{formError}</span>
+                </div>
+              )}
 
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
                 {Object.entries(PROVIDER_PRESETS).map(([key, info]) => (

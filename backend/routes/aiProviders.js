@@ -82,14 +82,21 @@ router.get('/', protect, async (req, res) => {
  */
 router.post('/probe', protect, async (req, res) => {
   try {
-    const { providerType = 'ollama', baseUrl, apiKey } = req.body;
+    const { providerType = 'ollama', baseUrl, apiKey } = req.body || {};
     if (!VALID_PROVIDER_TYPES.includes(providerType)) {
       return res.status(400).json({ success: false, message: 'Invalid provider type.' });
     }
-    const probe = await testProviderConnection({ providerType, baseUrl, apiKey });
+    if (!baseUrl || !String(baseUrl).trim()) {
+      return res.status(400).json({ success: false, message: 'Base endpoint URL is required.' });
+    }
+    const probe = await testProviderConnection({
+      providerType,
+      baseUrl: String(baseUrl).trim(),
+      apiKey: apiKey ? String(apiKey).trim() : null,
+    });
     res.json({ success: true, data: probe });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Failed to test provider endpoint.' });
   }
 });
 
@@ -108,13 +115,19 @@ router.post('/', protect, async (req, res) => {
       executionMode = 'backend',
       manualModelId = '',
       isDefault = false,
-    } = req.body;
+    } = req.body || {};
 
-    if (!name || !String(name).trim()) {
-      return res.status(400).json({ success: false, message: 'Provider name is required.' });
+    if (!name || String(name).trim().length < 2) {
+      return res.status(400).json({ success: false, message: 'Provider name must be at least 2 characters.' });
     }
     if (!VALID_PROVIDER_TYPES.includes(providerType)) {
       return res.status(400).json({ success: false, message: 'Unsupported provider type.' });
+    }
+    if (!baseUrl || !String(baseUrl).trim()) {
+      return res.status(400).json({ success: false, message: 'Base endpoint URL is required.' });
+    }
+    if (providerType === 'openai-compatible' && !String(apiKey || '').trim()) {
+      return res.status(400).json({ success: false, message: 'API key is required for OpenAI-Compatible Cloud providers.' });
     }
 
     const ssrf = await resolveAndValidateEndpoint(baseUrl, {
@@ -150,7 +163,7 @@ router.post('/', protect, async (req, res) => {
       isDefault: Boolean(isDefault),
       status: executionMode === 'browser-direct' ? 'unknown' : probe.available ? 'connected' : 'disconnected',
       lastCheckedAt: executionMode === 'backend' ? new Date() : null,
-      lastError: probe.error || null,
+      lastError: probe.error ? String(probe.error).slice(0, 490) : null,
     });
 
     const modelsToSave = [...(probe.models || [])];
@@ -177,9 +190,16 @@ router.post('/', protect, async (req, res) => {
       savedModels.push(modelRow);
     }
 
+    const responseMessage =
+      executionMode === 'browser-direct'
+        ? 'AI provider saved for Browser-Direct mode.'
+        : probe.available
+        ? 'AI provider connected and registered securely.'
+        : 'AI provider saved as disconnected. Connection validation failed.';
+
     res.status(201).json({
       success: true,
-      message: 'AI provider registered securely.',
+      message: responseMessage,
       data: {
         provider: serializeProvider(created),
         models: savedModels,
@@ -187,7 +207,7 @@ router.post('/', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to save AI provider configuration.' });
   }
 });
 
