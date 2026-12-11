@@ -50,15 +50,23 @@ const buildAuralisOtpHtml = ({ name, otp, purpose }) => {
   `;
 };
 
+const getEmailProvider = () => (process.env.EMAIL_PROVIDER || '').trim().toLowerCase();
+
 const getSmtpConfig = () => {
-  const host = process.env.SMTP_HOST?.trim();
+  const provider = getEmailProvider();
+  const isGmail = provider === 'gmail';
+  const host = process.env.SMTP_HOST?.trim() || (isGmail ? 'smtp.gmail.com' : '');
   const port = Number(process.env.SMTP_PORT || 587);
   const user = process.env.SMTP_USER?.trim();
   const pass = String(process.env.SMTP_PASS || '').trim();
   const from = process.env.SMTP_FROM?.trim() || (user ? `Auralis AI <${user}>` : '');
-  const secure = process.env.SMTP_SECURE === 'true' || port === 465;
+  const secureEnv = process.env.SMTP_SECURE?.trim().toLowerCase();
+  const secure =
+    secureEnv !== undefined && secureEnv !== ''
+      ? secureEnv === 'true'
+      : port === 465;
 
-  return { host, port, user, pass, from, secure };
+  return { provider, isGmail, host, port, user, pass, from, secure };
 };
 
 const getResendConfig = () => {
@@ -77,7 +85,12 @@ export const isSmtpConfigured = () => {
   return Boolean(host && user && pass);
 };
 
-export const isEmailConfigured = () => isSmtpConfigured() || isResendConfigured();
+export const isEmailConfigured = () => {
+  const provider = getEmailProvider();
+  if (provider === 'resend') return isResendConfigured();
+  if (provider === 'gmail' || provider === 'smtp') return isSmtpConfigured();
+  return isSmtpConfigured() || isResendConfigured();
+};
 
 export const isRealEmailConfigured = () => isEmailConfigured();
 
@@ -106,7 +119,11 @@ const getSmtpTransport = () => {
       host,
       port,
       secure,
+      requireTLS: !secure && port === 587,
       auth: { user, pass },
+      tls: {
+        minVersion: 'TLSv1.2',
+      },
       connectionTimeout: Number(process.env.SMTP_CONNECTION_TIMEOUT_MS || 10000),
       greetingTimeout: Number(process.env.SMTP_GREETING_TIMEOUT_MS || 10000),
       socketTimeout: Number(process.env.SMTP_SOCKET_TIMEOUT_MS || 15000),
@@ -137,20 +154,27 @@ export const sendOtpEmail = async ({ to, name, otp, purpose = 'email_verificatio
       : 'Auralis AI — Verify Your Email Address';
   const html = buildAuralisOtpHtml({ name, otp, purpose });
 
-  if (isSmtpConfigured()) {
+  const provider = getEmailProvider();
+  const useSmtpFirst = provider !== 'resend' && isSmtpConfigured();
+  const allowResendFallback = provider === '' || provider === 'resend';
+
+  if (useSmtpFirst) {
     try {
       const transport = getSmtpTransport();
-      const { from } = getSmtpConfig();
+      const { from, isGmail } = getSmtpConfig();
       await transport.sendMail({
         from,
         to: recipient,
         subject,
         html,
       });
-      console.log(`[email] ${purpose} email delivered via SMTP to ${maskEmailForLog(recipient)}`);
-      return { deliveredVia: 'smtp' };
+      console.log(
+        `[email] ${purpose} email delivered via ${isGmail ? 'Gmail SMTP' : 'SMTP'} to ${maskEmailForLog(recipient)}`
+      );
+      return { deliveredVia: isGmail ? 'gmail' : 'smtp' };
     } catch (smtpErr) {
       console.error('[email] SMTP delivery failed:', {
+        provider: getEmailProvider() || 'smtp',
         purpose,
         recipient: maskEmailForLog(recipient),
         code: smtpErr?.code || null,
@@ -158,10 +182,16 @@ export const sendOtpEmail = async ({ to, name, otp, purpose = 'email_verificatio
         command: smtpErr?.command || null,
         message: smtpErr?.message || 'Unknown SMTP error',
       });
-      if (!isResendConfigured()) {
-        throw smtpErr;
+      if (!allowResendFallback || !isResendConfigured()) {
+        const safeErr = new Error('Unable to deliver email via SMTP. Check SMTP configuration and credentials.');
+        safeErr.code = smtpErr?.code || 'SMTP_DELIVERY_FAILED';
+        throw safeErr;
       }
     }
+  }
+
+  if (!isResendConfigured()) {
+    throw new Error('Email delivery provider is not configured.');
   }
 
   try {
