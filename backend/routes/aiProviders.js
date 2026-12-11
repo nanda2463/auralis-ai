@@ -25,6 +25,19 @@ import {
   getSupportedProvidersCatalog,
 } from '../services/providers/adapters.js';
 
+const syncDefaultTaskRouting = async (userId, providerId, modelId) => {
+  const { settings } = await ensureUserAIDefaults(userId);
+  const nextRouting = { ...(settings.taskRouting || {}) };
+  for (const key of TASK_KEYS) {
+    nextRouting[key] = {
+      providerId,
+      modelId: modelId || nextRouting[key]?.modelId || 'nvidia/nemotron-3-ultra-550b-a55b',
+    };
+  }
+  settings.taskRouting = nextRouting;
+  await settings.save();
+};
+
 const router = express.Router();
 
 const providerTestLimiter = rateLimit({
@@ -214,6 +227,11 @@ const createProviderHandler = async (req, res) => {
       savedModels.push(modelRow);
     }
 
+    if (created.isDefault) {
+      const preferredModel = manualModelId?.trim() || savedModels[0]?.modelId || adapter.defaultModel;
+      await syncDefaultTaskRouting(req.userId, created.id, preferredModel);
+    }
+
     const responseMessage =
       executionMode === 'browser-direct'
         ? 'AI provider saved for Browser-Direct mode.'
@@ -231,6 +249,7 @@ const createProviderHandler = async (req, res) => {
       },
     });
   } catch (error) {
+    console.error('[ai-providers] Create error:', error?.message || error);
     res.status(500).json({ success: false, message: 'Unable to save AI provider configuration.' });
   }
 };
@@ -441,6 +460,10 @@ router.put('/:id/default', protect, async (req, res) => {
     provider.isDefault = true;
     await provider.save();
 
+    const providerModels = await AIModel.find({ userId: req.userId, providerId: provider.id }).sort({ createdAt: 1 });
+    const adapter = getProviderAdapter(provider.providerType, provider.baseUrl);
+    await syncDefaultTaskRouting(req.userId, provider.id, providerModels[0]?.modelId || adapter.defaultModel);
+
     res.json({
       success: true,
       message: `${provider.name} is now your default provider.`,
@@ -530,6 +553,14 @@ router.put('/default', protect, async (req, res) => {
     await AIProvider.updateMany({ userId: req.userId }, { isDefault: false });
     provider.isDefault = true;
     await provider.save();
+
+    const providerModels = await AIModel.find({ userId: req.userId, providerId: provider.id }).sort({ createdAt: 1 });
+    const adapter = getProviderAdapter(provider.providerType, provider.baseUrl);
+    await syncDefaultTaskRouting(
+      req.userId,
+      provider.id,
+      req.body?.modelId || providerModels[0]?.modelId || adapter.defaultModel
+    );
 
     res.json({
       success: true,

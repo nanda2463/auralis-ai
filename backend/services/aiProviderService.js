@@ -134,7 +134,7 @@ export async function ensureUserAIDefaults(userId) {
       }
       defaultProvider = cloudProvider;
     }
-  } else if (!defaultProvider) {
+  } else if (!defaultProvider && !isProd) {
     defaultProvider = await AIProvider.create({
       userId,
       name: 'NVIDIA Nemotron (Default Local)',
@@ -161,15 +161,18 @@ export async function ensureUserAIDefaults(userId) {
   if (!settings) {
     const defaultModelId =
       isProd && cloudConfigured ? cloudCfg.defaultModel : OLLAMA_DEFAULT_MODEL;
+    const initialRouting = defaultProvider
+      ? {
+          generalAssistant: { providerId: defaultProvider.id, modelId: defaultModelId },
+          studyAssistant: { providerId: defaultProvider.id, modelId: defaultModelId },
+          documentAnalysis: { providerId: defaultProvider.id, modelId: defaultModelId },
+          wellnessJournal: { providerId: defaultProvider.id, modelId: defaultModelId },
+          facialExplanations: { providerId: defaultProvider.id, modelId: defaultModelId },
+        }
+      : {};
     settings = await UserAISetting.create({
       userId,
-      taskRouting: {
-        generalAssistant: { providerId: defaultProvider.id, modelId: defaultModelId },
-        studyAssistant: { providerId: defaultProvider.id, modelId: defaultModelId },
-        documentAnalysis: { providerId: defaultProvider.id, modelId: defaultModelId },
-        wellnessJournal: { providerId: defaultProvider.id, modelId: defaultModelId },
-        facialExplanations: { providerId: defaultProvider.id, modelId: defaultModelId },
-      },
+      taskRouting: initialRouting,
       allowFallback: false,
       requestTimeoutMs: 45000,
     });
@@ -285,6 +288,12 @@ export async function invokeProviderChat({
   const apiKey =
     decryptedKey || (isNvidiaCloudUrl(baseUrl) && isManagedCloudConfigured() ? getCloudConfig().apiKey : null);
 
+  if (!apiKey && (adapter.requiresApiKey || isNvidiaCloudUrl(baseUrl))) {
+    throw new Error(
+      `API key is missing for "${provider.name}". Please add your API key in AI Model Manager.`
+    );
+  }
+
   const result = await adapter.chatCompletion({
     baseUrl,
     apiKey,
@@ -317,6 +326,12 @@ export async function streamProviderChat({
   const baseUrl = provider.baseUrl || adapter.defaultBaseUrl;
   const apiKey =
     decryptedKey || (isNvidiaCloudUrl(baseUrl) && isManagedCloudConfigured() ? getCloudConfig().apiKey : null);
+
+  if (!apiKey && (adapter.requiresApiKey || isNvidiaCloudUrl(baseUrl))) {
+    throw new Error(
+      `API key is missing for "${provider.name}". Please add your API key in AI Model Manager.`
+    );
+  }
 
   const result = await adapter.streamChatCompletion({
     baseUrl,
@@ -431,19 +446,27 @@ export async function executeRoutedTask({
       if (found) targetProvider = found;
     }
 
+    if (!targetProvider) {
+      throw new Error(
+        'No AI provider is configured for your account. Add an API key in AI Model Manager to continue.'
+      );
+    }
+
     if (
       process.env.NODE_ENV === 'production' &&
       targetProvider.executionMode !== 'browser-direct' &&
       isLocalOrPrivateUrl(targetProvider.baseUrl)
     ) {
       throw new Error(
-        `Local provider "${targetProvider.name}" (${targetProvider.baseUrl}) is unavailable from the deployed backend. Use Cloud AI (NVIDIA Nemotron) or configure Browser-Direct mode / a secure tunnel.`
+        `Local provider "${targetProvider.name}" (${targetProvider.baseUrl}) is unavailable from the deployed backend. Configure a cloud BYOK provider or Browser-Direct mode / a secure tunnel.`
       );
     }
 
+    const adapter = getProviderAdapter(targetProvider.providerType, targetProvider.baseUrl);
     const cloudCfg = getCloudConfig();
     const isTargetNvidiaCloud = isNvidiaCloudUrl(targetProvider.baseUrl);
-    const rawTargetModel = overrideModel || routeCfg.modelId || (isTargetNvidiaCloud ? cloudCfg.defaultModel : OLLAMA_DEFAULT_MODEL);
+    const fallbackModelForProvider = isTargetNvidiaCloud ? cloudCfg.defaultModel : adapter.defaultModel;
+    const rawTargetModel = overrideModel || routeCfg.modelId || fallbackModelForProvider;
     const targetModelId =
       isTargetNvidiaCloud && rawTargetModel === OLLAMA_DEFAULT_MODEL
         ? cloudCfg.defaultModel
@@ -471,24 +494,7 @@ export async function executeRoutedTask({
     return { ...res, executionSource: execSource };
   };
 
-  // Route according to aiMode: 'cloud' | 'local' | 'auto'
-  if (mode === 'cloud') {
-    return await tryCloud();
-  }
-
-  if (mode === 'local') {
-    try {
-      return await tryLocalOrConfiguredProvider();
-    } catch (localErr) {
-      if (settings.allowFallback && cloudConfigured && cloudPermittedForTask && !quota.exceeded) {
-        const fb = await tryCloud();
-        return { ...fb, fallbackUsed: true, primaryError: localErr.message };
-      }
-      throw localErr;
-    }
-  }
-
-  // 'auto': Respect user's selected non-local provider if configured; otherwise use Managed Cloud AI
+  // Resolve user's selected provider for this task
   const routeCfg = settings.taskRouting?.[taskKey] || {};
   let selectedProvider = defaultProvider;
   if (routeCfg.providerId) {
@@ -501,36 +507,36 @@ export async function executeRoutedTask({
     !isLocalOrPrivateUrl(selectedProvider.baseUrl) &&
     !(isNvidiaCloudUrl(selectedProvider.baseUrl) && !selectedProvider.encryptedApiKey);
 
+  // Route according to aiMode: 'cloud' | 'local' | 'auto'
+  // Never silently fall back to another provider.
+  if (mode === 'cloud') {
+    if (isSelectedUserCloudProvider) {
+      if (!cloudPermittedForTask) {
+        throw new Error(
+          'Cloud AI is paused for private documents/journals by your privacy settings. Enable Local AI or allow Cloud processing in AI Settings.'
+        );
+      }
+      return await tryLocalOrConfiguredProvider();
+    }
+    return await tryCloud();
+  }
+
+  if (mode === 'local') {
+    return await tryLocalOrConfiguredProvider();
+  }
+
+  // 'auto': Use user's configured BYOK cloud provider first; otherwise optional Managed Cloud AI
   if (isSelectedUserCloudProvider) {
     if (!cloudPermittedForTask) {
       throw new Error(
         'Cloud AI is paused for private documents/journals by your privacy settings. Enable Local AI or allow Cloud processing in AI Settings.'
       );
     }
-    try {
-      return await tryLocalOrConfiguredProvider();
-    } catch (providerErr) {
-      if (settings.allowFallback && cloudConfigured && !quota.exceeded) {
-        const fb = await tryCloud();
-        return { ...fb, fallbackUsed: true, primaryError: providerErr.message };
-      }
-      throw providerErr;
-    }
+    return await tryLocalOrConfiguredProvider();
   }
 
   if (cloudConfigured && cloudPermittedForTask && !quota.exceeded) {
-    try {
-      return await tryCloud();
-    } catch (cloudErr) {
-      if (
-        settings.allowFallback &&
-        !(process.env.NODE_ENV === 'production' && isLocalOrPrivateUrl(defaultProvider.baseUrl))
-      ) {
-        const fb = await tryLocalOrConfiguredProvider();
-        return { ...fb, fallbackUsed: true, primaryError: cloudErr.message };
-      }
-      throw cloudErr;
-    }
+    return await tryCloud();
   }
 
   return await tryLocalOrConfiguredProvider();

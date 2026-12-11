@@ -3,6 +3,7 @@ import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
 import { useInsideShell } from './NeuralShell';
+import AuralisLogo from './AuralisLogo';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
 import {
@@ -120,20 +121,12 @@ const Navbar = () => {
       <header className="sticky top-0 z-40 border-b border-cyan-500/15 bg-[#040714]/80 backdrop-blur-2xl shadow-lg shadow-black/30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           {/* Brand */}
-          <Link to="/dashboard" className="flex items-center space-x-3 shrink-0 group">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-cyan-400 via-blue-500 to-violet-600 p-[1.5px] shadow-lg shadow-cyan-500/20">
-              <div className="w-full h-full rounded-[10px] bg-[#040714] flex items-center justify-center">
-                <div className="w-3 h-3 rounded-sm bg-gradient-to-tr from-cyan-400 to-fuchsia-400 group-hover:rotate-45 transition-transform duration-300" />
-              </div>
-            </div>
-            <div className="flex flex-col">
-              <span className="text-base font-extrabold tracking-tight bg-gradient-to-r from-white via-cyan-100 to-violet-200 bg-clip-text text-transparent">
-                Auralis AI
-              </span>
-              <span className="text-[9px] font-mono uppercase tracking-widest text-cyan-400/80 -mt-0.5 hidden sm:block">
-                Neural Workspace
-              </span>
-            </div>
+          <Link to="/dashboard" className="flex items-center shrink-0 group">
+            <AuralisLogo
+              className="w-9 h-9 transition-transform duration-300 group-hover:scale-105"
+              showWordmark
+              subtitle="Neural Workspace"
+            />
           </Link>
 
           {/* Center Precision Navigation */}

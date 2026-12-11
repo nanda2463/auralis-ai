@@ -1,18 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <rect width="64" height="64" rx="16" fill="#030712"/>
   <defs>
-    <linearGradient id="aL" x1="12" y1="54" x2="34" y2="10" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#22d3ee"/>
-      <stop offset="55%" stop-color="#6366f1"/>
-      <stop offset="100%" stop-color="#a855f7"/>
-    </linearGradient>
-    <linearGradient id="aR" x1="32" y1="8" x2="54" y2="54" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#c084fc"/>
-      <stop offset="55%" stop-color="#e879f9"/>
-      <stop offset="100%" stop-color="#38bdf8"/>
+    <radialGradient id="favSphere" cx="35%" cy="30%" r="70%">
+      <stop offset="0%" stop-color="#bae6fd"/>
+      <stop offset="35%" stop-color="#22d3ee"/>
+      <stop offset="75%" stop-color="#2563eb"/>
+      <stop offset="100%" stop-color="#071538"/>
+    </radialGradient>
+    <linearGradient id="favArc" x1="8" y1="50" x2="56" y2="14" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#22d3ee"/>
+      <stop offset="100%" stop-color="#bae6fd"/>
     </linearGradient>
   </defs>
-  <path d="M32 10L12 52H23.5L32 32V10Z" fill="url(#aL)"/>
-  <path d="M32 10L52 52H40.5L32 32V10Z" fill="url(#aR)"/>
-  <path d="M24 41L32 30L40 41L32 38L24 41Z" fill="#67e8f9"/>
+  <path d="M11 41C8.5 29 15 15.5 27.5 11.5C39.5 7.7 52 13.5 56 24.5" stroke="url(#favArc)" stroke-width="2.8" stroke-linecap="round" opacity="0.9"/>
+  <path d="M53 23C55.5 35 49 48.5 36.5 52.5C24.5 56.3 12 50.5 8 39.5" stroke="url(#favArc)" stroke-width="2" stroke-linecap="round" opacity="0.45"/>
+  <circle cx="32" cy="32" r="18.5" fill="url(#favSphere)"/>
+  <circle cx="32" cy="32" r="18.5" stroke="#bae6fd" stroke-opacity="0.45" stroke-width="1.2"/>
+  <path d="M32 21L23.5 40.5H28.2L32 31.2L35.8 40.5H40.5L32 21Z" fill="#ffffff" fill-opacity="0.95"/>
+  <circle cx="32" cy="36.5" r="2.2" fill="#22d3ee"/>
 </svg>

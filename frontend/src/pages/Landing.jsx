@@ -2,6 +2,7 @@ import { Link } from 'react-router-dom';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import NeuralManifold3D from '../components/three/NeuralManifold3D';
+import AuralisLogo from '../components/AuralisLogo';
 import {
   Sparkles,
   ArrowRight,
@@ -30,16 +31,7 @@ const Landing = () => {
       {/* Navigation Header */}
       <header className="border-b border-white/[0.08] backdrop-blur-xl sticky top-0 z-50 bg-slate-950/70">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-purple-600 via-indigo-600 to-emerald-400 p-[1.5px] shadow-lg shadow-purple-500/30 flex items-center justify-center">
-              <div className="w-full h-full bg-slate-950 rounded-[10px] flex items-center justify-center">
-                <Sparkles className="w-4 h-4 text-purple-400" />
-              </div>
-            </div>
-            <span className="text-lg font-black tracking-tight bg-gradient-to-r from-purple-200 via-white to-indigo-200 bg-clip-text text-transparent">
-              Auralis AI
-            </span>
-          </div>
+          <AuralisLogo className="w-9 h-9" showWordmark />
 
           <div className="flex items-center space-x-3">
             {user ? (

@@ -621,9 +621,20 @@ export async function initializeUserAiWorkspace(userId, { verifyInference = fals
   let verificationError = null;
 
   const mode = settings.aiMode || 'auto';
-  const tryCloudFirst = mode === 'cloud' || (mode === 'auto' && cloud.available);
+  const hasUserByokProvider = Boolean(
+    defaultProvider && defaultProvider.encryptedApiKey && defaultProvider.status === 'connected'
+  );
+  const tryCloudFirst = (mode === 'cloud' || mode === 'auto') && !hasUserByokProvider && cloud.available;
 
-  if (tryCloudFirst && cloud.available) {
+  if (hasUserByokProvider && mode !== 'local') {
+    activeSource = 'provider';
+    activeProviderName = defaultProvider.name;
+    const savedModels = await AIModel.find({ userId, providerId: defaultProvider.id }).sort({ createdAt: 1 });
+    activeModelId =
+      settings.taskRouting?.generalAssistant?.modelId ||
+      savedModels[0]?.modelId ||
+      cloudCfg.defaultModel;
+  } else if (tryCloudFirst && cloud.available) {
     activeSource = 'cloud';
     activeProviderName = cloud.providerName;
     activeModelId = cloud.defaultModel;
