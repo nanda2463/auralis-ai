@@ -5,41 +5,41 @@ const STATE_PALETTES = {
   idle: {
     cyan: [0.14, 0.85, 0.98],
     violet: [0.58, 0.32, 0.98],
-    coreSpeed: 0.65,
-    spinSpeed: 0.24,
-    pulseAmp: 0.025,
-    emissiveInt: 1.15,
+    coreSpeed: 0.85,
+    spinSpeed: 0.42,
+    pulseAmp: 0.035,
+    emissiveInt: 1.2,
   },
   thinking: {
     cyan: [0.22, 0.92, 1.0],
     violet: [0.68, 0.36, 1.0],
-    coreSpeed: 1.45,
-    spinSpeed: 0.55,
-    pulseAmp: 0.045,
+    coreSpeed: 1.6,
+    spinSpeed: 0.85,
+    pulseAmp: 0.055,
     emissiveInt: 1.55,
   },
   processing: {
     cyan: [0.22, 0.92, 1.0],
     violet: [0.68, 0.36, 1.0],
-    coreSpeed: 1.45,
-    spinSpeed: 0.55,
-    pulseAmp: 0.045,
+    coreSpeed: 1.6,
+    spinSpeed: 0.85,
+    pulseAmp: 0.055,
     emissiveInt: 1.55,
   },
   active_study: {
     cyan: [0.18, 0.88, 1.0],
     violet: [0.54, 0.38, 0.98],
-    coreSpeed: 0.95,
-    spinSpeed: 0.35,
-    pulseAmp: 0.032,
-    emissiveInt: 1.3,
+    coreSpeed: 1.1,
+    spinSpeed: 0.56,
+    pulseAmp: 0.04,
+    emissiveInt: 1.35,
   },
   generating: {
     cyan: [0.30, 0.96, 1.0],
     violet: [0.72, 0.42, 1.0],
-    coreSpeed: 1.8,
-    spinSpeed: 0.72,
-    pulseAmp: 0.055,
+    coreSpeed: 1.95,
+    spinSpeed: 1.05,
+    pulseAmp: 0.065,
     emissiveInt: 1.75,
   },
   ai_response: {
@@ -183,21 +183,25 @@ function createAuralisCoreEmblem() {
 function createAperturePort(cyanMat, violetMat, chromeMat) {
   const port = new THREE.Group();
 
-  const outerBezelGeo = new THREE.TorusGeometry(0.42, 0.055, 20, 64);
+  const outerBezelGeo = new THREE.TorusGeometry(0.44, 0.055, 22, 64);
   const outerBezel = new THREE.Mesh(outerBezelGeo, chromeMat);
 
-  const innerRingGeo = new THREE.TorusGeometry(0.30, 0.025, 16, 48);
+  const midBezelGeo = new THREE.TorusGeometry(0.35, 0.032, 18, 56);
+  const midBezel = new THREE.Mesh(midBezelGeo, chromeMat);
+  midBezel.position.z = 0.02;
+
+  const innerRingGeo = new THREE.TorusGeometry(0.28, 0.026, 16, 48);
   const innerRing = new THREE.Mesh(innerRingGeo, cyanMat);
-  innerRing.position.z = 0.025;
+  innerRing.position.z = 0.04;
 
-  const deepGlowGeo = new THREE.TorusGeometry(0.21, 0.02, 16, 48);
+  const deepGlowGeo = new THREE.TorusGeometry(0.19, 0.022, 16, 48);
   const deepGlow = new THREE.Mesh(deepGlowGeo, violetMat);
-  deepGlow.position.z = -0.02;
+  deepGlow.position.z = -0.015;
 
-  port.add(outerBezel, innerRing, deepGlow);
+  port.add(outerBezel, midBezel, innerRing, deepGlow);
   return {
     port,
-    geometries: [outerBezelGeo, innerRingGeo, deepGlowGeo],
+    geometries: [outerBezelGeo, midBezelGeo, innerRingGeo, deepGlowGeo],
   };
 }
 
@@ -237,11 +241,11 @@ function createSculptedArmorShell(chromeMat, glassPlateMat, cyanMat, violetMat) 
   const band2 = new THREE.Mesh(band2Geo, chromeMat);
   band2.rotation.set(-Math.PI / 3.2, -Math.PI / 5, Math.PI / 4);
 
-  const innerHaloRingGeo = new THREE.TorusGeometry(0.76, 0.016, 16, 72);
+  const innerHaloRingGeo = new THREE.TorusGeometry(0.76, 0.026, 18, 84);
   const innerHaloRing = new THREE.Mesh(innerHaloRingGeo, cyanMat);
   innerHaloRing.rotation.set(Math.PI / 4, Math.PI / 5, 0);
 
-  const innerVioletRingGeo = new THREE.TorusGeometry(0.74, 0.014, 16, 72);
+  const innerVioletRingGeo = new THREE.TorusGeometry(0.72, 0.022, 18, 84);
   const innerVioletRing = new THREE.Mesh(innerVioletRingGeo, violetMat);
   innerVioletRing.rotation.set(-Math.PI / 4, Math.PI / 3, 0);
 
@@ -264,7 +268,7 @@ function createSculptedArmorShell(chromeMat, glassPlateMat, cyanMat, violetMat) 
 }
 
 function createStarlightParticles() {
-  const count = 90;
+  const count = 130;
   const positions = new Float32Array(count * 3);
   const scales = new Float32Array(count);
   const phases = new Float32Array(count);
@@ -274,7 +278,7 @@ function createStarlightParticles() {
     const y = 1 - (i / (count - 1)) * 2;
     const r = Math.sqrt(Math.max(0, 1 - y * y));
     const theta = golden * i;
-    const rad = i < 45 ? 0.55 + (i % 5) * 0.08 : 1.24 + (i % 6) * 0.09;
+    const rad = i < 65 ? 0.52 + (i % 6) * 0.08 : 1.24 + (i % 7) * 0.11;
     positions[i * 3] = Math.cos(theta) * r * rad;
     positions[i * 3 + 1] = y * rad;
     positions[i * 3 + 2] = Math.sin(theta) * r * rad;
@@ -362,6 +366,33 @@ const NeuralManifold3D = ({
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera(36, initW / initH, 0.1, 50);
     camera.position.z = 4.35;
+
+    // Procedural Space-Studio Environment Map for crisp chrome & glass reflections
+    const envWidth = 16;
+    const envHeight = 8;
+    const envData = new Uint8Array(envWidth * envHeight * 4);
+    for (let y = 0; y < envHeight; y++) {
+      const v = y / (envHeight - 1);
+      for (let x = 0; x < envWidth; x++) {
+        const u = x / (envWidth - 1);
+        const idx = (y * envWidth + x) * 4;
+        const highlight = Math.pow(Math.max(0, Math.sin(u * Math.PI * 2 + 0.8) * Math.sin(v * Math.PI)), 3);
+        const cyanBand = Math.exp(-Math.pow((v - 0.65) * 4.5, 2));
+        const violetBand = Math.exp(-Math.pow((v - 0.3) * 4.5, 2));
+        envData[idx] = Math.min(255, Math.round(18 + highlight * 225 + violetBand * 120));
+        envData[idx + 1] = Math.min(255, Math.round(28 + highlight * 235 + cyanBand * 175));
+        envData[idx + 2] = Math.min(255, Math.round(58 + highlight * 255 + cyanBand * 220 + violetBand * 190));
+        envData[idx + 3] = 255;
+      }
+    }
+    const envTex = new THREE.DataTexture(envData, envWidth, envHeight, THREE.RGBAFormat);
+    envTex.mapping = THREE.EquirectangularReflectionMapping;
+    envTex.colorSpace = THREE.SRGBColorSpace;
+    envTex.needsUpdate = true;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    const envRT = pmrem.fromEquirectangular(envTex);
+    scene.environment = envRT.texture;
+    pmrem.dispose();
 
     // Studio & Holographic Lighting
     const ambient = new THREE.AmbientLight(0xdbeafe, 0.75);
@@ -574,11 +605,10 @@ const NeuralManifold3D = ({
       const dt = Math.min(clock.getDelta(), 0.1);
       const activeCfg = targetCfgRef.current;
       const lerp = Math.min(1, dt * 4);
+      const motionScale = reduceMotion ? 0.18 : 1;
 
       smoothAudio += (audioAmpRef.current - smoothAudio) * Math.min(1, dt * 10);
-      if (!reduceMotion) {
-        elapsed += dt;
-      }
+      elapsed += dt * motionScale;
 
       tCyan.setRGB(...activeCfg.cyan);
       tViolet.setRGB(...activeCfg.violet);
@@ -602,24 +632,26 @@ const NeuralManifold3D = ({
         userRotY += velY;
         velX *= Math.pow(0.92, dt * 60);
         velY *= Math.pow(0.92, dt * 60);
-        if (!reduceMotion) {
-          userRotY += activeCfg.spinSpeed * dt;
-        }
+        userRotY += activeCfg.spinSpeed * dt * motionScale;
       }
 
-      if (!reduceMotion) {
-        const breath = 1 + Math.sin(elapsed * 1.5) * (activeCfg.pulseAmp + smoothAudio * 0.04);
-        plasmaMesh.scale.setScalar(breath);
-        rootGroup.position.y = Math.sin(elapsed * 0.9) * 0.035;
-        particles.points.rotation.y += 0.14 * dt;
-      }
+      const breath = 1 + Math.sin(elapsed * 1.6) * (activeCfg.pulseAmp + smoothAudio * 0.04);
+      plasmaMesh.scale.setScalar(breath);
+      rootGroup.position.y = Math.sin(elapsed * 1.15) * 0.065 * motionScale;
+      rootGroup.position.x = Math.cos(elapsed * 0.7) * 0.025 * motionScale;
+      particles.points.rotation.y += 0.22 * dt * motionScale;
+      particles.points.rotation.x = Math.sin(elapsed * 0.4) * 0.12 * motionScale;
 
-      shellGroup.rotation.x = userRotX + hoverTiltX;
+      const autoTiltX = Math.sin(elapsed * 0.55) * 0.18 * motionScale;
+      const autoRollZ = Math.cos(elapsed * 0.42) * 0.12 * motionScale;
+      shellGroup.rotation.x = userRotX + hoverTiltX + autoTiltX;
       shellGroup.rotation.y = userRotY + hoverTiltY;
+      shellGroup.rotation.z = autoRollZ;
 
-      // Keep the Auralis logo facing the viewer with a gentle counter-sway so it stays readable
-      emblem.group.rotation.y = Math.sin(elapsed * 0.8) * 0.2 + hoverTiltY * 0.5;
-      emblem.group.rotation.x = hoverTiltX * 0.5;
+      // Keep the Auralis logo facing the viewer with a smooth floating sway
+      emblem.group.rotation.y = Math.sin(elapsed * 0.95) * 0.32 + hoverTiltY * 0.5;
+      emblem.group.rotation.x = Math.sin(elapsed * 0.7) * 0.1 + hoverTiltX * 0.5;
+      emblem.group.rotation.z = Math.cos(elapsed * 0.6) * 0.06;
 
       renderer.render(scene, camera);
     };
@@ -648,6 +680,8 @@ const NeuralManifold3D = ({
       violetMat.dispose();
       plasmaGeo.dispose();
       plasmaMat.dispose();
+      envRT.dispose();
+      envTex.dispose();
       emblem.extrudeGeo.dispose();
       emblem.emblemMat.dispose();
       emblem.nodeGeo.dispose();
