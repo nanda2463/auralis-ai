@@ -443,13 +443,27 @@ export async function executeRoutedTask({
     return res;
   };
 
+  const REMOVED_CLOUD_PROVIDERS = new Set([
+    'openai',
+    'gemini',
+    'anthropic',
+    'openrouter',
+    'groq',
+    'together',
+  ]);
+
   // Resolve user's selected provider for this task (explicit override -> taskRouting -> defaultProvider -> any saved BYOK key)
   const routeCfg = settings.taskRouting?.[taskKey] || {};
-  let selectedProvider = defaultProvider;
+  let selectedProvider =
+    defaultProvider && !REMOVED_CLOUD_PROVIDERS.has(defaultProvider.providerType)
+      ? defaultProvider
+      : null;
   const requestedProviderId = providerId || routeCfg.providerId;
   if (requestedProviderId) {
     const found = await AIProvider.findOne({ id: requestedProviderId, userId });
-    if (found) selectedProvider = found;
+    if (found && !REMOVED_CLOUD_PROVIDERS.has(found.providerType)) {
+      selectedProvider = found;
+    }
   }
 
   const isPlaceholderWithoutKey = (p) =>
@@ -461,12 +475,14 @@ export async function executeRoutedTask({
     const byokCandidate =
       userProviders.find(
         (p) =>
+          !REMOVED_CLOUD_PROVIDERS.has(p.providerType) &&
           p.encryptedApiKey &&
           p.status === 'connected' &&
           (!isProd || p.executionMode === 'browser-direct' || !isLocalOrPrivateUrl(p.baseUrl))
       ) ||
       userProviders.find(
         (p) =>
+          !REMOVED_CLOUD_PROVIDERS.has(p.providerType) &&
           p.encryptedApiKey &&
           (!isProd || p.executionMode === 'browser-direct' || !isLocalOrPrivateUrl(p.baseUrl))
       );

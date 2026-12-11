@@ -99,11 +99,17 @@ const Landing = () => {
           </motion.div>
 
           {/* Interactive 3D Neural Core Showcase */}
-          <div className="lg:col-span-5 h-72 sm:h-80 rounded-3xl glass-panel border border-indigo-400/20 flex flex-col items-center justify-center relative overflow-hidden">
+          <div
+            className="lg:col-span-5 h-72 sm:h-80 rounded-3xl glass-panel border border-cyan-400/20 flex flex-col items-center justify-center relative overflow-hidden"
+            style={{
+              background:
+                'radial-gradient(circle at 50% 48%, rgba(34,211,238,0.16) 0%, rgba(37,99,235,0.14) 35%, rgba(7,21,56,0.92) 72%, rgba(3,9,28,0.98) 100%)',
+            }}
+          >
             <NeuralManifold3D coreState="active_study" />
-            <div className="absolute bottom-3 inset-x-4 flex items-center justify-between text-[11px] font-mono text-slate-400 pointer-events-none">
+            <div className="absolute bottom-3 inset-x-4 flex items-center justify-between text-[11px] font-mono text-slate-300/80 pointer-events-none">
               <span>Auralis Neural Core</span>
-              <span className="text-sky-300">Interactive 3D GLSL</span>
+              <span className="text-cyan-300">Volumetric 3D Core</span>
             </div>
           </div>
         </div>

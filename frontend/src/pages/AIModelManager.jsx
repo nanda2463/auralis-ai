@@ -29,67 +29,18 @@ import {
 
 const PROVIDER_PRESETS = {
   'nvidia-nemotron': {
-    label: 'NVIDIA NIM',
+    label: 'NVIDIA NIM (Cloud)',
     defaultUrl: 'https://integrate.api.nvidia.com/v1',
     defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
-    requiresApiKey: false,
-    hint: 'NVIDIA NIM Cloud API (uses backend NVIDIA_API_KEY if left blank, or your own NVIDIA API key).',
-  },
-  openai: {
-    label: 'OpenAI',
-    defaultUrl: 'https://api.openai.com/v1',
-    defaultModel: 'gpt-4o-mini',
     requiresApiKey: true,
-    hint: 'Official OpenAI API (/v1/models & /v1/chat/completions). Key is encrypted with AES-256-GCM.',
-  },
-  gemini: {
-    label: 'Google Gemini',
-    defaultUrl: 'https://generativelanguage.googleapis.com/v1beta',
-    defaultModel: 'gemini-2.5-flash',
-    requiresApiKey: true,
-    hint: 'Official Google Gemini API (x-goog-api-key header, generateContent). Key is encrypted at rest.',
-  },
-  anthropic: {
-    label: 'Anthropic Claude',
-    defaultUrl: 'https://api.anthropic.com/v1',
-    defaultModel: 'claude-sonnet-4-20250514',
-    requiresApiKey: true,
-    hint: 'Official Anthropic Messages API (x-api-key header). Key is encrypted at rest.',
-  },
-  openrouter: {
-    label: 'OpenRouter',
-    defaultUrl: 'https://openrouter.ai/api/v1',
-    defaultModel: 'openai/gpt-4o-mini',
-    requiresApiKey: true,
-    hint: 'OpenRouter multi-model gateway. Key is encrypted at rest.',
-  },
-  groq: {
-    label: 'Groq',
-    defaultUrl: 'https://api.groq.com/openai/v1',
-    defaultModel: 'llama-3.3-70b-versatile',
-    requiresApiKey: true,
-    hint: 'Groq ultra-fast inference API. Key is encrypted at rest.',
-  },
-  together: {
-    label: 'Together AI',
-    defaultUrl: 'https://api.together.xyz/v1',
-    defaultModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
-    requiresApiKey: true,
-    hint: 'Together AI open-model inference API. Key is encrypted at rest.',
+    hint: 'NVIDIA NIM Cloud API (/v1/models & /v1/chat/completions). Enter your NVIDIA API key (encrypted at rest with AES-256-GCM).',
   },
   ollama: {
     label: 'Ollama (Local / Tunnel)',
     defaultUrl: 'http://127.0.0.1:11434',
     defaultModel: 'nemotron-mini:4b',
     requiresApiKey: false,
-    hint: 'Local Ollama (or public HTTPS tunnel). On Render, localhost requires Browser-Direct mode (OLLAMA_ORIGINS=*).',
-  },
-  custom: {
-    label: 'Custom OpenAI-Compatible',
-    defaultUrl: 'https://api.example.com/v1',
-    defaultModel: 'custom-model',
-    requiresApiKey: false,
-    hint: 'Any OpenAI /v1/chat/completions compatible endpoint.',
+    hint: 'Local Ollama (or public HTTPS tunnel). Kept separate from NVIDIA Cloud; on Render, localhost requires Browser-Direct mode (OLLAMA_ORIGINS=*).',
   },
 };
 
@@ -129,11 +80,11 @@ const AIModelManager = () => {
   const [toast, setToast] = useState(null);
 
   // Add Provider Form State
-  const [formType, setFormType] = useState('ollama');
-  const [formName, setFormName] = useState('My Local Ollama');
-  const [formUrl, setFormUrl] = useState('http://127.0.0.1:11434');
+  const [formType, setFormType] = useState('nvidia-nemotron');
+  const [formName, setFormName] = useState('NVIDIA NIM');
+  const [formUrl, setFormUrl] = useState('https://integrate.api.nvidia.com/v1');
   const [formApiKey, setFormApiKey] = useState('');
-  const [formModelId, setFormModelId] = useState('nemotron-mini:4b');
+  const [formModelId, setFormModelId] = useState('nvidia/nemotron-3-ultra-550b-a55b');
   const [formExecMode, setFormExecMode] = useState('backend');
   const [formDefault, setFormDefault] = useState(true);
   const [probing, setProbing] = useState(false);
@@ -199,7 +150,7 @@ const AIModelManager = () => {
 
   const handlePresetChange = (type) => {
     setFormType(type);
-    const p = PROVIDER_PRESETS[type] || PROVIDER_PRESETS.custom;
+    const p = PROVIDER_PRESETS[type] || PROVIDER_PRESETS['nvidia-nemotron'];
     if (!editingProviderId) {
       setFormName(p.label);
     }
@@ -231,7 +182,7 @@ const AIModelManager = () => {
     const providerModels = models.filter((m) => m.providerId === provider.id);
     setEditingProviderId(provider.id);
     setEditingHasKey(Boolean(provider.hasApiKey));
-    setFormType(PROVIDER_PRESETS[provider.providerType] ? provider.providerType : 'custom');
+    setFormType(PROVIDER_PRESETS[provider.providerType] ? provider.providerType : 'nvidia-nemotron');
     setFormName(provider.name || '');
     setFormUrl(provider.baseUrl || '');
     setFormModelId(providerModels[0]?.modelId || '');
@@ -259,13 +210,16 @@ const AIModelManager = () => {
     try {
       parsed = new URL(trimmedUrl);
     } catch {
-      return 'Please enter a valid endpoint URL (e.g. https://api.openai.com/v1).';
+      return 'Please enter a valid endpoint URL (e.g. https://integrate.api.nvidia.com/v1).';
     }
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       return 'Endpoint URL must use http:// or https://.';
     }
     const preset = PROVIDER_PRESETS[formType];
-    const keyRequired = preset?.requiresApiKey && !(editingProviderId && editingHasKey);
+    const requiresUserKey =
+      preset?.requiresApiKey &&
+      !(formType === 'nvidia-nemotron' && cloudStatus?.available);
+    const keyRequired = requiresUserKey && !(editingProviderId && editingHasKey);
     if (keyRequired && !formApiKey.trim()) {
       return `API key is required for ${preset.label}.`;
     }
@@ -801,7 +755,7 @@ const AIModelManager = () => {
               </div>
 
               <p className="text-xs text-cyan-300 bg-cyan-950/30 border border-cyan-500/20 rounded-xl p-3">
-                {(PROVIDER_PRESETS[formType] || PROVIDER_PRESETS.custom).hint}
+                {(PROVIDER_PRESETS[formType] || PROVIDER_PRESETS['nvidia-nemotron']).hint}
               </p>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">

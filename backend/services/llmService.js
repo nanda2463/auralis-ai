@@ -113,6 +113,7 @@ export const generateTextWithMeta = async (systemInstruction, userPrompt, option
       messages,
       temperature: options.temperature ?? 0.4,
       overrideModel: options.model || null,
+      providerId: options.providerId || null,
       requiresImage: Boolean(options.requiresImage),
       requiresDocument: Boolean(options.requiresDocument),
     });

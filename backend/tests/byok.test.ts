@@ -160,9 +160,16 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
       );
     }
     if (urlStr.includes('integrate.api.nvidia.com')) {
+      let reqModel = 'nvidia/nemotron-3-ultra-550b-a55b';
+      try {
+        const parsed = init?.body ? JSON.parse(String(init.body)) : {};
+        if (parsed.model) reqModel = parsed.model;
+      } catch {
+        // Ignore parse errors
+      }
       return new Response(
         JSON.stringify({
-          model: 'nvidia/nemotron-3-ultra-550b-a55b',
+          model: reqModel,
           choices: [{ message: { content: 'BYOK NVIDIA response' } }],
         }),
         { status: 200 }
@@ -229,17 +236,17 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
   assert.equal(u1Chat.modelUsed, 'nvidia/nemotron-3-ultra-550b-a55b');
   assert.ok(capturedAuthHeaders.some((h) => h.auth === 'Bearer nvapi-user1-private-key-9999'));
 
-  // 2. User 2 configures their own OpenAI key
+  // 2. User 2 configures their own independent NVIDIA NIM key & model
   const u2Add = await origFetch(baseUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user2Token}` },
     body: JSON.stringify({
-      name: 'User 2 OpenAI BYOK',
-      providerType: 'openai',
-      baseUrl: 'https://api.openai.com/v1',
-      apiKey: 'sk-user2-private-key-8888',
+      name: 'User 2 NVIDIA BYOK',
+      providerType: 'nvidia-nemotron',
+      baseUrl: 'https://integrate.api.nvidia.com/v1',
+      apiKey: 'nvapi-user2-private-key-8888',
       executionMode: 'backend',
-      manualModelId: 'gpt-4o-mini',
+      manualModelId: 'meta/llama-3.1-70b-instruct',
       isDefault: true,
     }),
   });
@@ -250,9 +257,25 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
     taskKey: 'generalAssistant',
     messages: [{ role: 'user', content: 'Hello' }],
   });
-  assert.equal(u2Chat.content, 'BYOK OpenAI response');
-  assert.equal(u2Chat.providerType, 'openai');
-  assert.ok(capturedAuthHeaders.some((h) => h.auth === 'Bearer sk-user2-private-key-8888'));
+  assert.equal(u2Chat.content, 'BYOK NVIDIA response');
+  assert.equal(u2Chat.providerType, 'nvidia-nemotron');
+  assert.equal(u2Chat.modelUsed, 'meta/llama-3.1-70b-instruct');
+  assert.ok(capturedAuthHeaders.some((h) => h.auth === 'Bearer nvapi-user2-private-key-8888'));
+
+  // Removed non-NVIDIA cloud providers are rejected
+  for (const removedType of ['openai', 'gemini', 'anthropic']) {
+    const rejected = await origFetch(baseUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user2Token}` },
+      body: JSON.stringify({
+        name: `Removed ${removedType}`,
+        providerType: removedType,
+        baseUrl: 'https://api.example.com/v1',
+        apiKey: 'test-key-123',
+      }),
+    });
+    assert.equal(rejected.status, 400);
+  }
 
   // 3. User 2 cannot access, edit, set default, or delete User 1's provider
   const u2Steal = await origFetch(`${baseUrl}/${u1Body.data.provider.id}/default`, {
@@ -304,16 +327,16 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
     /No AI provider is configured for your account/
   );
 
-  // User 3 adds Gemini BYOK with isDefault: false -> auto-promotes & routes in cloud mode
+  // User 3 adds NVIDIA NIM BYOK with isDefault: false -> auto-promotes & routes in cloud mode
   const u3Create = await origFetch(baseUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${user3Token}` },
     body: JSON.stringify({
-      name: 'User 3 Gemini BYOK',
-      providerType: 'gemini',
-      baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-      apiKey: 'AIza-user3-secret-key',
-      manualModelId: 'gemini-2.5-flash',
+      name: 'User 3 NVIDIA NIM',
+      providerType: 'nvidia-nemotron',
+      baseUrl: 'https://integrate.api.nvidia.com/v1',
+      apiKey: 'nvapi-user3-secret-key',
+      manualModelId: 'nvidia/nemotron-3-ultra-550b-a55b',
       isDefault: false,
     }),
   });
@@ -322,13 +345,15 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
   assert.equal(u3Body.data.provider.isDefault, true);
   assert.equal(u3Body.data.provider.status, 'connected');
 
-  const u3Chat = await executeRoutedTask({
-    userId: 303,
-    taskKey: 'generalAssistant',
-    messages: [{ role: 'user', content: 'Test BYOK cloud routing' }],
-  });
-  assert.equal(u3Chat.providerType, 'gemini');
-  assert.equal(u3Chat.providerName, 'User 3 Gemini BYOK');
-  assert.equal(u3Chat.modelUsed, 'gemini-2.5-flash');
-  assert.equal(u3Chat.executionSource, 'cloud');
+  for (const taskKey of ['generalAssistant', 'studyAssistant', 'documentAnalysis']) {
+    const u3Chat = await executeRoutedTask({
+      userId: 303,
+      taskKey,
+      messages: [{ role: 'user', content: `Test ${taskKey}` }],
+    });
+    assert.equal(u3Chat.providerType, 'nvidia-nemotron');
+    assert.equal(u3Chat.providerName, 'User 3 NVIDIA NIM');
+    assert.equal(u3Chat.modelUsed, 'nvidia/nemotron-3-ultra-550b-a55b');
+    assert.equal(u3Chat.executionSource, 'cloud');
+  }
 });

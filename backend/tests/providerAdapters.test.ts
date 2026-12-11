@@ -6,25 +6,19 @@ import {
   sanitizeProviderError,
 } from '../services/providers/adapters.js';
 
-test('provider catalog includes all 9+ required providers and official protocols', () => {
+test('provider catalog exposes NVIDIA NIM cloud and local Ollama/LM Studio only', () => {
   const catalog = getSupportedProvidersCatalog();
   const ids = new Set(catalog.map((c) => c.id));
-  for (const required of [
-    'nvidia-nemotron',
-    'openai',
-    'gemini',
-    'anthropic',
-    'openrouter',
-    'groq',
-    'together',
-    'ollama',
-    'custom',
-  ]) {
-    assert.ok(ids.has(required), `Missing provider adapter: ${required}`);
+  assert.ok(ids.has('nvidia-nemotron'));
+  assert.ok(ids.has('ollama'));
+  assert.ok(ids.has('lmstudio'));
+
+  for (const removed of ['openai', 'gemini', 'anthropic', 'openrouter', 'groq', 'together']) {
+    assert.ok(!ids.has(removed), `Removed provider should not appear in catalog: ${removed}`);
   }
 });
 
-test('Google Gemini adapter uses official x-goog-api-key header and generateContent format', async (t) => {
+test('NVIDIA NIM adapter discovers real models, handles invalid keys, and completes chat', async (t) => {
   const origFetch = globalThis.fetch;
   const origNodeEnv = process.env.NODE_ENV;
   process.env.NODE_ENV = 'production';
@@ -35,18 +29,21 @@ test('Google Gemini adapter uses official x-goog-api-key header and generateCont
 
   let capturedUrl = '';
   let capturedHeaders: Record<string, string> = {};
-  let capturedBody: Record<string, unknown> = {};
 
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     capturedUrl = String(input);
     capturedHeaders = (init?.headers || {}) as Record<string, string>;
-    if (init?.body) capturedBody = JSON.parse(String(init.body));
+
+    if (capturedHeaders.Authorization === 'Bearer nvapi-invalid-key') {
+      return new Response(JSON.stringify({ detail: 'Invalid API key' }), { status: 401 });
+    }
 
     if (capturedUrl.endsWith('/models')) {
       return new Response(
         JSON.stringify({
-          models: [
-            { name: 'models/gemini-2.5-flash', displayName: 'Gemini 2.5 Flash', supportedGenerationMethods: ['generateContent'] },
+          data: [
+            { id: 'nvidia/nemotron-3-ultra-550b-a55b', object: 'model' },
+            { id: 'meta/llama-3.1-70b-instruct', object: 'model' },
           ],
         }),
         { status: 200 }
@@ -55,88 +52,50 @@ test('Google Gemini adapter uses official x-goog-api-key header and generateCont
 
     return new Response(
       JSON.stringify({
-        candidates: [{ content: { parts: [{ text: 'Hello from Gemini' }] } }],
-        usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+        model: 'nvidia/nemotron-3-ultra-550b-a55b',
+        choices: [{ message: { content: 'Hello from NVIDIA NIM' } }],
+        usage: { prompt_tokens: 10, completion_tokens: 5 },
       }),
       { status: 200 }
     );
   }) as typeof fetch;
 
-  const adapter = getProviderAdapter('gemini');
+  const adapter = getProviderAdapter('nvidia-nemotron');
+
+  // Invalid NVIDIA key produces accurate HTTP 401 failure
+  const badProbe = await adapter.testConnection({
+    baseUrl: adapter.defaultBaseUrl,
+    apiKey: 'nvapi-invalid-key',
+  });
+  assert.equal(badProbe.available, false);
+  assert.match(String(badProbe.error), /401/);
+
+  // Valid NVIDIA key discovers real models
   const probe = await adapter.testConnection({
     baseUrl: adapter.defaultBaseUrl,
-    apiKey: 'AIzaSyTestKey12345678901234567890',
+    apiKey: 'nvapi-valid-test-key-123456',
   });
   assert.equal(probe.available, true);
-  assert.equal(probe.models[0].modelId, 'gemini-2.5-flash');
-  assert.equal(capturedHeaders['x-goog-api-key'], 'AIzaSyTestKey12345678901234567890');
+  assert.equal(probe.models.length, 2);
+  assert.equal(probe.models[0].modelId, 'nvidia/nemotron-3-ultra-550b-a55b');
+  assert.equal(capturedHeaders.Authorization, 'Bearer nvapi-valid-test-key-123456');
 
   const completion = await adapter.chatCompletion({
     baseUrl: adapter.defaultBaseUrl,
-    apiKey: 'AIzaSyTestKey12345678901234567890',
-    modelId: 'gemini-2.5-flash',
+    apiKey: 'nvapi-valid-test-key-123456',
+    modelId: 'nvidia/nemotron-3-ultra-550b-a55b',
     messages: [
       { role: 'system', content: 'Be concise.' },
       { role: 'user', content: 'Hi' },
     ],
   });
-  assert.equal(completion.content, 'Hello from Gemini');
-  assert.match(capturedUrl, /models\/gemini-2\.5-flash:generateContent$/);
-  assert.ok(capturedBody.systemInstruction);
+  assert.equal(completion.content, 'Hello from NVIDIA NIM');
+  assert.equal(capturedUrl, 'https://integrate.api.nvidia.com/v1/chat/completions');
 });
 
-test('Anthropic Claude adapter uses official x-api-key, anthropic-version, and /v1/messages format', async (t) => {
-  const origFetch = globalThis.fetch;
-  const origNodeEnv = process.env.NODE_ENV;
-  process.env.NODE_ENV = 'production';
-  t.after(() => {
-    globalThis.fetch = origFetch;
-    process.env.NODE_ENV = origNodeEnv;
-  });
-
-  let capturedUrl = '';
-  let capturedHeaders: Record<string, string> = {};
-  let capturedBody: Record<string, unknown> = {};
-
-  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-    capturedUrl = String(input);
-    capturedHeaders = (init?.headers || {}) as Record<string, string>;
-    if (init?.body) capturedBody = JSON.parse(String(init.body));
-
-    return new Response(
-      JSON.stringify({
-        model: 'claude-sonnet-4-20250514',
-        content: [{ type: 'text', text: 'Hello from Claude' }],
-        usage: { input_tokens: 12, output_tokens: 6 },
-      }),
-      { status: 200 }
-    );
-  }) as typeof fetch;
-
-  const adapter = getProviderAdapter('anthropic');
-  const completion = await adapter.chatCompletion({
-    baseUrl: adapter.defaultBaseUrl,
-    apiKey: 'sk-ant-test-key-1234567890',
-    modelId: 'claude-sonnet-4-20250514',
-    messages: [
-      { role: 'system', content: 'System prompt' },
-      { role: 'user', content: 'Hello' },
-    ],
-  });
-
-  assert.equal(completion.content, 'Hello from Claude');
-  assert.equal(capturedUrl, 'https://api.anthropic.com/v1/messages');
-  assert.equal(capturedHeaders['x-api-key'], 'sk-ant-test-key-1234567890');
-  assert.equal(capturedHeaders['anthropic-version'], '2023-06-01');
-  assert.equal(capturedBody.system, 'System prompt');
-});
-
-test('sanitizeProviderError redacts API keys across all provider key formats', () => {
-  const dirty =
-    'Failed with Bearer sk-secret-1234567890123456 and AIzaSySecretKey12345678901234567890 and nvapi-secret-999 and gsk_secretkey1234567890';
+test('sanitizeProviderError redacts NVIDIA and generic API keys', () => {
+  const dirty = 'Failed with Bearer nvapi-secret-999 and sk-secret-1234567890123456';
   const clean = sanitizeProviderError(dirty);
-  assert.ok(!clean.includes('sk-secret-1234567890123456'));
-  assert.ok(!clean.includes('AIzaSySecretKey'));
   assert.ok(!clean.includes('nvapi-secret-999'));
-  assert.ok(!clean.includes('gsk_secretkey'));
+  assert.ok(!clean.includes('sk-secret-1234567890123456'));
 });

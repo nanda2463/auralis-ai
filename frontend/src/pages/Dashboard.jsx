@@ -328,35 +328,24 @@ const Dashboard = () => {
 
             {/* Right 3D Holographic Core on Pedestal + 6 Floating Orbital Action Nodes */}
             <div className="lg:col-span-6 relative z-10 h-[265px] sm:h-[290px] flex items-center justify-center px-4 overflow-hidden">
-              {/* Deep Space Cosmic Backdrop for Orb */}
+              {/* Deep Navy & Midnight-Blue Ambient Atmosphere for Orb */}
               <div
                 aria-hidden="true"
                 className="absolute inset-0 pointer-events-none"
                 style={{
                   background:
-                    'radial-gradient(circle at 50% 48%, rgba(34,211,238,0.16) 0%, rgba(139,92,246,0.12) 28%, rgba(6,10,28,0.88) 64%, rgba(2,6,23,0.98) 100%)',
+                    'radial-gradient(circle at 50% 48%, rgba(34,211,238,0.18) 0%, rgba(37,99,235,0.16) 30%, rgba(7,21,56,0.90) 65%, rgba(3,9,28,0.98) 100%)',
                   maskImage: 'linear-gradient(to right, transparent 0%, black 18%, black 100%)',
                   WebkitMaskImage: 'linear-gradient(to right, transparent 0%, black 18%, black 100%)',
                 }}
               />
-              {/* Subtle Space Starfield */}
+              {/* Soft Volumetric Horizon Glow */}
               <div
                 aria-hidden="true"
-                className="absolute inset-0 pointer-events-none opacity-80"
-                style={{
-                  backgroundImage:
-                    'radial-gradient(1.5px 1.5px at 14% 22%, rgba(224,242,254,0.9), transparent), radial-gradient(1px 1px at 28% 68%, rgba(103,232,249,0.8), transparent), radial-gradient(1.5px 1.5px at 42% 16%, rgba(196,181,253,0.85), transparent), radial-gradient(1px 1px at 66% 24%, rgba(255,255,255,0.85), transparent), radial-gradient(2px 2px at 78% 18%, rgba(56,189,248,0.75), transparent), radial-gradient(1px 1px at 84% 58%, rgba(224,242,254,0.8), transparent), radial-gradient(1.5px 1.5px at 22% 84%, rgba(167,139,250,0.75), transparent), radial-gradient(1px 1px at 62% 82%, rgba(103,232,249,0.75), transparent), radial-gradient(2.5px 2.5px at 90% 34%, rgba(165,243,252,0.55), transparent)',
-                  maskImage: 'linear-gradient(to right, transparent 0%, black 18%, black 100%)',
-                  WebkitMaskImage: 'linear-gradient(to right, transparent 0%, black 18%, black 100%)',
-                }}
-              />
-              {/* Futuristic Space Horizon Glow */}
-              <div
-                aria-hidden="true"
-                className="absolute inset-x-6 bottom-0 h-16 pointer-events-none opacity-45"
+                className="absolute inset-x-6 bottom-0 h-16 pointer-events-none opacity-50"
                 style={{
                   background:
-                    'radial-gradient(ellipse at 50% 100%, rgba(34,211,238,0.35) 0%, rgba(139,92,246,0.18) 45%, transparent 75%)',
+                    'radial-gradient(ellipse at 50% 100%, rgba(34,211,238,0.34) 0%, rgba(37,99,235,0.18) 45%, transparent 75%)',
                 }}
               />
 
@@ -399,8 +388,8 @@ const Dashboard = () => {
 
               {/* Glowing Pulsing Holographic Pedestal Disc */}
               <div className="absolute bottom-4 w-56 h-12 rounded-full bg-cyan-500/25 blur-xl animate-pulse pointer-events-none" />
-              <div className="absolute bottom-5 w-52 h-8 rounded-full border border-cyan-400/45 bg-gradient-to-r from-violet-500/20 via-cyan-400/35 to-violet-500/20 shadow-[0_0_32px_rgba(34,211,238,0.4)] pointer-events-none" />
-              <div className="absolute bottom-6 w-36 h-4 rounded-full border border-violet-300/55 animate-pulse pointer-events-none" />
+              <div className="absolute bottom-5 w-52 h-8 rounded-full border border-cyan-400/45 bg-gradient-to-r from-blue-600/20 via-cyan-400/35 to-blue-600/20 shadow-[0_0_32px_rgba(34,211,238,0.4)] pointer-events-none" />
+              <div className="absolute bottom-6 w-36 h-4 rounded-full border border-sky-300/50 animate-pulse pointer-events-none" />
 
               {/* Three.js Neural Core */}
               <div className="w-56 h-56 sm:w-64 sm:h-64 relative -mt-2">

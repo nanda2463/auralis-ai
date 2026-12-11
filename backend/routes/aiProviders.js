@@ -57,14 +57,27 @@ const providerTestLimiter = rateLimit({
  * @desc    List user's AI providers, models, and task routing settings
  * @access  Private
  */
+const REMOVED_CLOUD_PROVIDERS = new Set([
+  'openai',
+  'gemini',
+  'anthropic',
+  'openrouter',
+  'groq',
+  'together',
+]);
+
 const listProvidersHandler = async (req, res) => {
   try {
-    const [{ settings }, cloudStatus, providers, models] = await Promise.all([
+    const [{ settings }, cloudStatus, allProviders, allModels] = await Promise.all([
       ensureUserAIDefaults(req.userId),
       getManagedCloudStatus(),
       AIProvider.find({ userId: req.userId }).sort({ isDefault: -1, createdAt: 1 }),
       AIModel.find({ userId: req.userId }).sort({ createdAt: 1 }),
     ]);
+
+    const providers = allProviders.filter((p) => !REMOVED_CLOUD_PROVIDERS.has(p.providerType));
+    const activeProviderIds = new Set(providers.map((p) => p.id));
+    const models = allModels.filter((m) => activeProviderIds.has(m.providerId));
 
     const combinedModels = [];
     if (cloudStatus.configured) {
@@ -160,7 +173,11 @@ const createProviderHandler = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Base endpoint URL is required.' });
     }
     const adapter = getProviderAdapter(providerType, baseUrl);
-    if (adapter.requiresApiKey && !String(apiKey || '').trim()) {
+    const cloudStatus = getManagedCloudStatus();
+    const needsUserKey =
+      adapter.requiresApiKey ||
+      (providerType === 'nvidia-nemotron' && !cloudStatus.available);
+    if (needsUserKey && !String(apiKey || '').trim()) {
       return res.status(400).json({
         success: false,
         message: `API key is required for ${adapter.label}.`,

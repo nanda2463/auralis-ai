@@ -36,7 +36,19 @@ test('AI providers routes validate inputs, mask API keys, and report accurate co
 
   const AIProviderRecord = sequelize.models.AIProviderRecord;
   const AIModelRecord = sequelize.models.AIModelRecord;
+  const UserAISettingRecord = sequelize.models.UserAISettingRecord;
 
+  mock.method(AIProviderRecord, 'findAll', async () => savedProviders);
+  mock.method(UserAISettingRecord, 'findOne', async () => null);
+  mock.method(UserAISettingRecord, 'create', async (data: Record<string, unknown>) => ({
+    ...data,
+    get() {
+      return { ...this };
+    },
+    async save() {
+      return this;
+    },
+  }));
   mock.method(AIProviderRecord, 'update', async () => [1]);
   mock.method(AIProviderRecord, 'create', async (data: Record<string, unknown>) => {
     const row = {

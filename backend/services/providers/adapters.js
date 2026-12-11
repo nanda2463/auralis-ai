@@ -17,23 +17,15 @@ export function inferModelCapabilities(modelId = '') {
   const isVision =
     lower.includes('vision') ||
     lower.includes('llava') ||
-    lower.includes('vl') ||
-    lower.includes('gpt-4o') ||
-    lower.includes('gpt-4.1') ||
-    lower.includes('claude-3') ||
-    lower.includes('claude-sonnet-4') ||
-    lower.includes('claude-opus-4') ||
-    lower.includes('gemini');
+    lower.includes('vl');
   const isToolCapable =
-    lower.includes('gpt-4') ||
     lower.includes('qwen') ||
     lower.includes('nemotron') ||
     lower.includes('llama3.1') ||
     lower.includes('llama3.2') ||
+    lower.includes('llama-3.1') ||
     lower.includes('llama-3.3') ||
-    lower.includes('mistral') ||
-    lower.includes('claude') ||
-    lower.includes('gemini');
+    lower.includes('mistral');
 
   return {
     textGeneration: true,
@@ -280,354 +272,6 @@ function createOpenAiCompatibleAdapter({
   };
 }
 
-const geminiAdapter = {
-  id: 'gemini',
-  label: 'Google Gemini',
-  protocol: 'google-gemini',
-  defaultBaseUrl: 'https://generativelanguage.googleapis.com/v1beta',
-  defaultModel: 'gemini-2.5-flash',
-  requiresApiKey: true,
-  supportsCustomBaseUrl: true,
-  isLocal: false,
-  curatedModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
-
-  async testConnection({ baseUrl, apiKey, timeoutMs = 8000 }) {
-    const cleanKey = String(apiKey || '').trim();
-    if (!cleanKey) {
-      return { available: false, error: 'Google Gemini API key is required.', models: [] };
-    }
-    const ssrf = await resolveAndValidateEndpoint(baseUrl || this.defaultBaseUrl, {
-      allowLocal: process.env.NODE_ENV !== 'production',
-    });
-    if (!ssrf.valid) return { available: false, error: ssrf.reason, models: [] };
-
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${ssrf.normalizedUrl}/models`, {
-        method: 'GET',
-        headers: { 'x-goog-api-key': cleanKey },
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        return {
-          available: false,
-          error: sanitizeProviderError(`Gemini HTTP ${res.status}: ${text.slice(0, 120)}`),
-          models: [],
-        };
-      }
-      const data = await res.json().catch(() => ({}));
-      const discovered = Array.isArray(data.models)
-        ? data.models
-            .filter((m) => !m.supportedGenerationMethods || m.supportedGenerationMethods.includes('generateContent'))
-            .map((m) => {
-              const id = String(m.name || '').replace(/^models\//, '');
-              return {
-                modelId: id,
-                displayName: m.displayName || id,
-                capabilities: inferModelCapabilities(id),
-                contextLength: Number(m.inputTokenLimit || 32768),
-              };
-            })
-            .filter((m) => m.modelId)
-        : [];
-      return { available: true, error: null, normalizedUrl: ssrf.normalizedUrl, models: discovered };
-    } catch (err) {
-      return {
-        available: false,
-        error: err.name === 'AbortError' ? 'Connection timed out' : sanitizeProviderError(err.message),
-        models: [],
-      };
-    } finally {
-      clearTimeout(timer);
-    }
-  },
-
-  _buildBody(messages, temperature) {
-    const systemParts = [];
-    const contents = [];
-    for (const msg of messages || []) {
-      const text = String(msg?.content || '');
-      if (!text) continue;
-      if (msg.role === 'system') {
-        systemParts.push({ text });
-      } else {
-        contents.push({
-          role: msg.role === 'assistant' ? 'model' : 'user',
-          parts: [{ text }],
-        });
-      }
-    }
-    return {
-      ...(systemParts.length > 0 ? { systemInstruction: { parts: systemParts } } : {}),
-      contents,
-      generationConfig: { temperature },
-    };
-  },
-
-  async chatCompletion({ baseUrl, apiKey, modelId, messages, temperature = 0.4, timeoutMs = 45000 }) {
-    const cleanKey = String(apiKey || '').trim();
-    if (!cleanKey) throw new Error('Google Gemini API key is required.');
-    const ssrf = await resolveAndValidateEndpoint(baseUrl || this.defaultBaseUrl, {
-      allowLocal: process.env.NODE_ENV !== 'production',
-    });
-    if (!ssrf.valid) throw new Error(ssrf.reason);
-
-    const model = String(modelId || this.defaultModel).replace(/^models\//, '');
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${ssrf.normalizedUrl}/models/${encodeURIComponent(model)}:generateContent`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': cleanKey,
-        },
-        body: JSON.stringify(this._buildBody(messages, temperature)),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(sanitizeProviderError(`Gemini HTTP ${res.status}: ${text.slice(0, 160)}`));
-      }
-      const data = await res.json();
-      const parts = data.candidates?.[0]?.content?.parts || [];
-      const content = parts.map((p) => p.text || '').join('');
-      if (!content.trim()) throw new Error('Google Gemini returned an empty response.');
-      return {
-        content: content.trim(),
-        modelUsed: model,
-        promptTokens: Number(data.usageMetadata?.promptTokenCount || 0),
-        completionTokens: Number(data.usageMetadata?.candidatesTokenCount || 0),
-      };
-    } finally {
-      clearTimeout(timer);
-    }
-  },
-
-  async streamChatCompletion({ baseUrl, apiKey, modelId, messages, temperature = 0.4, timeoutMs = 60000, onToken }) {
-    const cleanKey = String(apiKey || '').trim();
-    if (!cleanKey) throw new Error('Google Gemini API key is required.');
-    const ssrf = await resolveAndValidateEndpoint(baseUrl || this.defaultBaseUrl, {
-      allowLocal: process.env.NODE_ENV !== 'production',
-    });
-    if (!ssrf.valid) throw new Error(ssrf.reason);
-
-    const model = String(modelId || this.defaultModel).replace(/^models\//, '');
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${ssrf.normalizedUrl}/models/${encodeURIComponent(model)}:streamGenerateContent?alt=sse`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-goog-api-key': cleanKey,
-        },
-        body: JSON.stringify(this._buildBody(messages, temperature)),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(sanitizeProviderError(`Gemini HTTP ${res.status}: ${text.slice(0, 160)}`));
-      }
-      let fullText = '';
-      await readSseStream(res, (line) => {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith('data:')) return;
-        try {
-          const parsed = JSON.parse(trimmed.slice(5).trim());
-          const delta = (parsed.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('');
-          if (delta) {
-            fullText += delta;
-            if (onToken) onToken(delta);
-          }
-        } catch {
-          // Ignore partial SSE frames
-        }
-      });
-      return { content: fullText.trim(), modelUsed: model, promptTokens: 0, completionTokens: 0 };
-    } finally {
-      clearTimeout(timer);
-    }
-  },
-};
-
-const anthropicAdapter = {
-  id: 'anthropic',
-  label: 'Anthropic Claude',
-  protocol: 'anthropic-messages',
-  defaultBaseUrl: 'https://api.anthropic.com/v1',
-  defaultModel: 'claude-sonnet-4-20250514',
-  requiresApiKey: true,
-  supportsCustomBaseUrl: true,
-  isLocal: false,
-  curatedModels: ['claude-sonnet-4-20250514', 'claude-3-5-sonnet-20241022', 'claude-3-5-haiku-20241022'],
-
-  async testConnection({ baseUrl, apiKey, timeoutMs = 8000 }) {
-    const cleanKey = String(apiKey || '').trim();
-    if (!cleanKey) {
-      return { available: false, error: 'Anthropic API key is required.', models: [] };
-    }
-    const ssrf = await resolveAndValidateEndpoint(baseUrl || this.defaultBaseUrl, {
-      allowLocal: process.env.NODE_ENV !== 'production',
-    });
-    if (!ssrf.valid) return { available: false, error: ssrf.reason, models: [] };
-
-    const base = ssrf.normalizedUrl.endsWith('/v1') ? ssrf.normalizedUrl : `${ssrf.normalizedUrl}/v1`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${base}/models`, {
-        method: 'GET',
-        headers: {
-          'x-api-key': cleanKey,
-          'anthropic-version': '2023-06-01',
-        },
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        return {
-          available: false,
-          error: sanitizeProviderError(`Anthropic HTTP ${res.status}: ${text.slice(0, 120)}`),
-          models: [],
-        };
-      }
-      const data = await res.json().catch(() => ({}));
-      const discovered = Array.isArray(data.data)
-        ? data.data.map((m) => ({
-            modelId: m.id,
-            displayName: m.display_name || m.id,
-            capabilities: inferModelCapabilities(m.id),
-            contextLength: 200000,
-          }))
-        : [];
-      return { available: true, error: null, normalizedUrl: ssrf.normalizedUrl, models: discovered };
-    } catch (err) {
-      return {
-        available: false,
-        error: err.name === 'AbortError' ? 'Connection timed out' : sanitizeProviderError(err.message),
-        models: [],
-      };
-    } finally {
-      clearTimeout(timer);
-    }
-  },
-
-  _buildBody(modelId, messages, temperature, stream = false) {
-    const systemText = (messages || [])
-      .filter((m) => m.role === 'system')
-      .map((m) => String(m.content || ''))
-      .filter(Boolean)
-      .join('\n\n');
-    const chatMessages = (messages || [])
-      .filter((m) => m.role !== 'system')
-      .map((m) => ({
-        role: m.role === 'assistant' ? 'assistant' : 'user',
-        content: String(m.content || ''),
-      }));
-
-    return {
-      model: modelId || this.defaultModel,
-      max_tokens: 2048,
-      temperature,
-      ...(systemText ? { system: systemText } : {}),
-      messages: chatMessages,
-      ...(stream ? { stream: true } : {}),
-    };
-  },
-
-  async chatCompletion({ baseUrl, apiKey, modelId, messages, temperature = 0.4, timeoutMs = 45000 }) {
-    const cleanKey = String(apiKey || '').trim();
-    if (!cleanKey) throw new Error('Anthropic API key is required.');
-    const ssrf = await resolveAndValidateEndpoint(baseUrl || this.defaultBaseUrl, {
-      allowLocal: process.env.NODE_ENV !== 'production',
-    });
-    if (!ssrf.valid) throw new Error(ssrf.reason);
-
-    const base = ssrf.normalizedUrl.endsWith('/v1') ? ssrf.normalizedUrl : `${ssrf.normalizedUrl}/v1`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${base}/messages`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': cleanKey,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify(this._buildBody(modelId, messages, temperature, false)),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(sanitizeProviderError(`Anthropic HTTP ${res.status}: ${text.slice(0, 160)}`));
-      }
-      const data = await res.json();
-      const content = (data.content || [])
-        .filter((b) => b.type === 'text')
-        .map((b) => b.text || '')
-        .join('');
-      if (!content.trim()) throw new Error('Anthropic Claude returned an empty response.');
-      return {
-        content: content.trim(),
-        modelUsed: data.model || modelId || this.defaultModel,
-        promptTokens: Number(data.usage?.input_tokens || 0),
-        completionTokens: Number(data.usage?.output_tokens || 0),
-      };
-    } finally {
-      clearTimeout(timer);
-    }
-  },
-
-  async streamChatCompletion({ baseUrl, apiKey, modelId, messages, temperature = 0.4, timeoutMs = 60000, onToken }) {
-    const cleanKey = String(apiKey || '').trim();
-    if (!cleanKey) throw new Error('Anthropic API key is required.');
-    const ssrf = await resolveAndValidateEndpoint(baseUrl || this.defaultBaseUrl, {
-      allowLocal: process.env.NODE_ENV !== 'production',
-    });
-    if (!ssrf.valid) throw new Error(ssrf.reason);
-
-    const base = ssrf.normalizedUrl.endsWith('/v1') ? ssrf.normalizedUrl : `${ssrf.normalizedUrl}/v1`;
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${base}/messages`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'x-api-key': cleanKey,
-          'anthropic-version': '2023-06-01',
-        },
-        body: JSON.stringify(this._buildBody(modelId, messages, temperature, true)),
-        signal: controller.signal,
-      });
-      if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(sanitizeProviderError(`Anthropic HTTP ${res.status}: ${text.slice(0, 160)}`));
-      }
-      let fullText = '';
-      await readSseStream(res, (line) => {
-        const trimmed = line.trim();
-        if (!trimmed.startsWith('data:')) return;
-        try {
-          const parsed = JSON.parse(trimmed.slice(5).trim());
-          if (parsed.type === 'content_block_delta' && parsed.delta?.text) {
-            fullText += parsed.delta.text;
-            if (onToken) onToken(parsed.delta.text);
-          }
-        } catch {
-          // Ignore partial SSE frames
-        }
-      });
-      return { content: fullText.trim(), modelUsed: modelId || this.defaultModel, promptTokens: 0, completionTokens: 0 };
-    } finally {
-      clearTimeout(timer);
-    }
-  },
-};
-
 const ollamaAdapter = {
   id: 'ollama',
   label: 'Ollama (Local / Tunnel)',
@@ -783,46 +427,8 @@ export const PROVIDER_ADAPTERS = {
     label: 'NVIDIA NIM',
     defaultBaseUrl: 'https://integrate.api.nvidia.com/v1',
     defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
-    requiresApiKey: false, // Can use backend NVIDIA_API_KEY or user-supplied key
-    curatedModels: ['nvidia/nemotron-3-ultra-550b-a55b', 'nvidia/nemotron-mini-4b-instruct', 'meta/llama-3.1-8b-instruct'],
-  }),
-  openai: createOpenAiCompatibleAdapter({
-    id: 'openai',
-    label: 'OpenAI',
-    defaultBaseUrl: 'https://api.openai.com/v1',
-    defaultModel: 'gpt-4o-mini',
-    requiresApiKey: true,
-    curatedModels: ['gpt-4o-mini', 'gpt-4o', 'gpt-4.1-mini'],
-  }),
-  gemini: geminiAdapter,
-  anthropic: anthropicAdapter,
-  openrouter: createOpenAiCompatibleAdapter({
-    id: 'openrouter',
-    label: 'OpenRouter',
-    defaultBaseUrl: 'https://openrouter.ai/api/v1',
-    defaultModel: 'openai/gpt-4o-mini',
-    requiresApiKey: true,
-    curatedModels: ['openai/gpt-4o-mini', 'anthropic/claude-3.5-sonnet', 'google/gemini-2.5-flash'],
-    extraHeaders: () => ({
-      'HTTP-Referer': process.env.CORS_ORIGIN?.split(',')[0]?.trim() || 'https://auralis-ai.netlify.app',
-      'X-Title': 'Auralis AI',
-    }),
-  }),
-  groq: createOpenAiCompatibleAdapter({
-    id: 'groq',
-    label: 'Groq',
-    defaultBaseUrl: 'https://api.groq.com/openai/v1',
-    defaultModel: 'llama-3.3-70b-versatile',
-    requiresApiKey: true,
-    curatedModels: ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768'],
-  }),
-  together: createOpenAiCompatibleAdapter({
-    id: 'together',
-    label: 'Together AI',
-    defaultBaseUrl: 'https://api.together.xyz/v1',
-    defaultModel: 'meta-llama/Llama-3.3-70B-Instruct-Turbo',
-    requiresApiKey: true,
-    curatedModels: ['meta-llama/Llama-3.3-70B-Instruct-Turbo', 'Qwen/Qwen2.5-72B-Instruct-Turbo'],
+    requiresApiKey: false, // Can use user BYOK key or optional backend NVIDIA_API_KEY
+    curatedModels: [],
   }),
   ollama: ollamaAdapter,
   lmstudio: createOpenAiCompatibleAdapter({
@@ -835,16 +441,16 @@ export const PROVIDER_ADAPTERS = {
   }),
   'openai-compatible': createOpenAiCompatibleAdapter({
     id: 'openai-compatible',
-    label: 'OpenAI-Compatible Cloud',
-    defaultBaseUrl: 'https://api.openai.com/v1',
-    defaultModel: 'gpt-4o-mini',
+    label: 'NVIDIA NIM / OpenAI-Compatible',
+    defaultBaseUrl: 'https://integrate.api.nvidia.com/v1',
+    defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
     requiresApiKey: true,
   }),
   custom: createOpenAiCompatibleAdapter({
     id: 'custom',
-    label: 'Custom OpenAI-Compatible',
-    defaultBaseUrl: 'https://api.example.com/v1',
-    defaultModel: 'custom-model',
+    label: 'Custom Endpoint',
+    defaultBaseUrl: 'https://integrate.api.nvidia.com/v1',
+    defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
     requiresApiKey: false,
   }),
 };
@@ -863,16 +469,20 @@ export function getProviderAdapter(providerType, baseUrl = '') {
   return PROVIDER_ADAPTERS[providerType] || PROVIDER_ADAPTERS.custom;
 }
 
+const CATALOG_PROVIDER_IDS = new Set(['nvidia-nemotron', 'ollama', 'lmstudio']);
+
 export function getSupportedProvidersCatalog() {
-  return Object.values(PROVIDER_ADAPTERS).map((a) => ({
-    id: a.id,
-    label: a.label,
-    protocol: a.protocol,
-    defaultBaseUrl: a.defaultBaseUrl,
-    defaultModel: a.defaultModel,
-    requiresApiKey: a.requiresApiKey,
-    supportsCustomBaseUrl: a.supportsCustomBaseUrl,
-    isLocal: a.isLocal,
-    curatedModels: a.curatedModels || [],
-  }));
+  return Object.values(PROVIDER_ADAPTERS)
+    .filter((a) => CATALOG_PROVIDER_IDS.has(a.id))
+    .map((a) => ({
+      id: a.id,
+      label: a.label,
+      protocol: a.protocol,
+      defaultBaseUrl: a.defaultBaseUrl,
+      defaultModel: a.defaultModel,
+      requiresApiKey: a.requiresApiKey,
+      supportsCustomBaseUrl: a.supportsCustomBaseUrl,
+      isLocal: a.isLocal,
+      curatedModels: a.curatedModels || [],
+    }));
 }
