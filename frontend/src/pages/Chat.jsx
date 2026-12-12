@@ -113,7 +113,7 @@ const Chat = () => {
   const [availableModels, setAvailableModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState('');
   const [cloudStatus, setCloudStatus] = useState(null);
-  const { readiness } = useNeural();
+  const { readiness, aiConnected, aiChecking, aiError } = useNeural();
 
   const bottomRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -359,32 +359,54 @@ const Chat = () => {
             </div>
 
             <div className="flex items-center space-x-2.5">
-              {(cloudStatus || readiness) && (
-                <span
-                  className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium ${
-                    cloudStatus?.available || readiness?.activeSource === 'cloud'
-                      ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                      : readiness?.activeSource === 'local'
-                      ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
-                      : 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                  }`}
-                >
+              {(() => {
+                const isCloudOrByokOnline =
+                  Boolean(cloudStatus?.available) ||
+                  readiness?.activeSource === 'cloud' ||
+                  readiness?.activeSource === 'provider' ||
+                  (aiConnected && readiness?.activeSource !== 'local');
+                const isLocalOnline = readiness?.activeSource === 'local';
+                const isConnecting = aiChecking && !isCloudOrByokOnline && !isLocalOnline && !aiError;
+                const badgeClass = isCloudOrByokOnline
+                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
+                  : isLocalOnline
+                  ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
+                  : isConnecting
+                  ? 'bg-sky-500/10 border-sky-500/30 text-sky-300'
+                  : aiError
+                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
+                  : 'bg-amber-500/10 border-amber-500/30 text-amber-300';
+                const dotClass = isCloudOrByokOnline
+                  ? 'bg-emerald-400'
+                  : isLocalOnline
+                  ? 'bg-cyan-400'
+                  : isConnecting
+                  ? 'bg-sky-400 animate-pulse'
+                  : aiError
+                  ? 'bg-rose-400'
+                  : 'bg-amber-400';
+                const label = isCloudOrByokOnline
+                  ? readiness?.activeProviderName && readiness.activeProviderName !== 'Unavailable'
+                    ? `Online • ${readiness.activeProviderName}`
+                    : 'Online • NVIDIA Cloud'
+                  : isLocalOnline
+                  ? `Online • ${readiness?.activeProviderName || 'Local Ollama'}`
+                  : isConnecting
+                  ? 'Connecting...'
+                  : aiError
+                  ? 'Config Error'
+                  : 'Offline';
+
+                return (
                   <span
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      cloudStatus?.available || readiness?.activeSource !== 'none'
-                        ? 'bg-emerald-400'
-                        : 'bg-amber-400'
-                    }`}
-                  />
-                  <span>
-                    {cloudStatus?.available || readiness?.activeSource === 'cloud'
-                      ? 'NVIDIA Cloud'
-                      : readiness?.activeSource === 'local'
-                      ? 'Local Ollama'
-                      : 'Offline'}
+                    title={aiError || readiness?.verificationError || label}
+                    className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium ${badgeClass}`}
+                  >
+                    <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
+                    <span>{label}</span>
                   </span>
-                </span>
-              )}
+                );
+              })()}
 
               <div className="flex items-center space-x-1.5 bg-zinc-950 border border-white/10 rounded-lg px-2.5 py-1 text-xs">
                 <Cpu className="w-3.5 h-3.5 text-cyan-400" />

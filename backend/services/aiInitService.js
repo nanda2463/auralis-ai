@@ -620,16 +620,46 @@ export async function initializeUserAiWorkspace(userId, { verifyInference = fals
   let verifiedInference = false;
   let verificationError = null;
 
+  const REMOVED_CLOUD_PROVIDERS = new Set([
+    'openai',
+    'gemini',
+    'anthropic',
+    'openrouter',
+    'groq',
+    'together',
+  ]);
   const mode = settings.aiMode || 'auto';
+  let byokProvider =
+    defaultProvider &&
+    !REMOVED_CLOUD_PROVIDERS.has(defaultProvider.providerType) &&
+    defaultProvider.encryptedApiKey
+      ? defaultProvider
+      : null;
+
+  if (!byokProvider) {
+    const allUserProviders = await AIProvider.find({ userId }).sort({ isDefault: -1, createdAt: 1 });
+    byokProvider =
+      allUserProviders.find(
+        (p) => !REMOVED_CLOUD_PROVIDERS.has(p.providerType) && Boolean(p.encryptedApiKey) && p.status === 'connected'
+      ) ||
+      allUserProviders.find(
+        (p) => !REMOVED_CLOUD_PROVIDERS.has(p.providerType) && Boolean(p.encryptedApiKey)
+      ) ||
+      null;
+  }
+
   const hasUserByokProvider = Boolean(
-    defaultProvider && defaultProvider.encryptedApiKey && defaultProvider.status === 'connected'
+    byokProvider && byokProvider.encryptedApiKey && byokProvider.status === 'connected'
   );
+  if (byokProvider && !hasUserByokProvider && (byokProvider.status === 'error' || byokProvider.status === 'disconnected')) {
+    verificationError = byokProvider.lastError || 'Provider credentials require validation in AI Model Manager.';
+  }
   const tryCloudFirst = (mode === 'cloud' || mode === 'auto') && !hasUserByokProvider && cloud.available;
 
   if (hasUserByokProvider && mode !== 'local') {
     activeSource = 'provider';
-    activeProviderName = defaultProvider.name;
-    const savedModels = await AIModel.find({ userId, providerId: defaultProvider.id }).sort({ createdAt: 1 });
+    activeProviderName = byokProvider.name;
+    const savedModels = await AIModel.find({ userId, providerId: byokProvider.id }).sort({ createdAt: 1 });
     activeModelId =
       settings.taskRouting?.generalAssistant?.modelId ||
       savedModels[0]?.modelId ||

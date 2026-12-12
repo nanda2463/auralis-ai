@@ -18,6 +18,8 @@ export const NeuralProvider = ({ children }) => {
   const [coreState, setCoreState] = useState('idle'); // idle | processing | active_study | ai_response | focus_session | error
   const [activeModel, setActiveModel] = useState('');
   const [aiConnected, setAiConnected] = useState(false);
+  const [aiChecking, setAiChecking] = useState(true);
+  const [aiError, setAiError] = useState(null);
   const [lastEventLabel, setLastEventLabel] = useState('System Standby');
   const [readiness, setReadiness] = useState(null);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -42,14 +44,20 @@ export const NeuralProvider = ({ children }) => {
 
   const initializeAiWorkspace = useCallback(async ({ verifyInference = false } = {}) => {
     const token = localStorage.getItem('token');
-    if (!token) return null;
+    if (!token) {
+      setAiChecking(false);
+      return null;
+    }
+    setAiChecking(true);
     try {
       await runDeviceAssessment();
       const res = await axios.post('/api/ai/initialize', { verifyInference });
       if (res.data?.success && res.data?.data) {
         const data = res.data.data;
+        const connected = data.activeSource !== 'none';
         setReadiness(data);
-        setAiConnected(data.activeSource !== 'none');
+        setAiConnected(connected);
+        setAiError(connected ? null : data.verificationError || null);
         if (data.activeModelId) {
           setActiveModel(data.activeModelId);
         }
@@ -58,8 +66,15 @@ export const NeuralProvider = ({ children }) => {
         }
         return data;
       }
-    } catch {
-      setAiConnected(false);
+    } catch (err) {
+      // Do not mark a working provider permanently offline on transient network hiccups
+      const status = err?.response?.status;
+      if (status === 401 || status === 403 || status === 400) {
+        setAiConnected(false);
+        setAiError(err?.response?.data?.message || 'Provider credentials are missing or invalid.');
+      }
+    } finally {
+      setAiChecking(false);
     }
     return null;
   }, [runDeviceAssessment]);
@@ -69,6 +84,7 @@ export const NeuralProvider = ({ children }) => {
     if (token) {
       return initializeAiWorkspace({ verifyInference: false });
     }
+    setAiChecking(true);
     return axios
       .get('/api/ai/status')
       .then((res) => {
@@ -79,6 +95,7 @@ export const NeuralProvider = ({ children }) => {
               ? data.activeSource !== 'none'
               : Boolean(data.cloud?.available || data.localLlm?.available);
           setAiConnected(connected);
+          setAiError(connected ? null : data.verificationError || null);
           if (data.primaryModel) {
             setActiveModel(data.primaryModel);
           } else if (data.localLlm?.activeModel && data.localLlm.available) {
@@ -88,7 +105,8 @@ export const NeuralProvider = ({ children }) => {
           }
         }
       })
-      .catch(() => setAiConnected(false));
+      .catch(() => setAiConnected(false))
+      .finally(() => setAiChecking(false));
   }, [initializeAiWorkspace]);
 
   const switchAiMode = useCallback(async (patch) => {
@@ -138,6 +156,27 @@ export const NeuralProvider = ({ children }) => {
         ) {
           setCoreState('ai_response');
           setLastEventLabel('Response Synthesized');
+          const payload = response.data?.data;
+          if (response.data?.success && payload && payload.executionSource !== 'none' && (payload.reply || payload.content || payload.executionSource)) {
+            const derivedSource =
+              payload.executionSource === 'local'
+                ? 'local'
+                : payload.providerType === 'auralis-cloud'
+                ? 'cloud'
+                : 'provider';
+            setAiConnected(true);
+            setAiError(null);
+            if (payload.model) {
+              setActiveModel(payload.model);
+            }
+            setReadiness((prev) => ({
+              ...(prev || {}),
+              activeSource: derivedSource,
+              activeProviderName: payload.provider || prev?.activeProviderName || 'NVIDIA NIM',
+              activeModelId: payload.model || prev?.activeModelId,
+              verificationError: null,
+            }));
+          }
           setTimeout(() => {
             setCoreState((curr) => (curr === 'ai_response' ? 'idle' : curr));
           }, 2200);
@@ -157,6 +196,16 @@ export const NeuralProvider = ({ children }) => {
         ) {
           setCoreState('error');
           setLastEventLabel('Inference Error');
+          const serverMsg = error?.response?.data?.message || '';
+          const status = error?.response?.status;
+          if (
+            status === 401 ||
+            status === 403 ||
+            /api key|credential|no ai provider|not configured/i.test(serverMsg)
+          ) {
+            setAiConnected(false);
+            setAiError(serverMsg || 'Provider credentials are missing or invalid.');
+          }
           setTimeout(() => {
             setCoreState((curr) => (curr === 'error' ? 'idle' : curr));
           }, 3000);
@@ -179,6 +228,8 @@ export const NeuralProvider = ({ children }) => {
         activeModel,
         setActiveModel,
         aiConnected,
+        aiChecking,
+        aiError,
         lastEventLabel,
         setLastEventLabel,
         readiness,
