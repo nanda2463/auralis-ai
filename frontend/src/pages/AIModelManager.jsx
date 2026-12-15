@@ -307,6 +307,7 @@ const AIModelManager = () => {
         setProbeResult(null);
         setFormError('');
         fetchProviders();
+        initializeAiWorkspace({ verifyInference: false });
       } else {
         const msg = res.data?.message || 'Failed to save provider.';
         setFormError(msg);
@@ -333,6 +334,7 @@ const AIModelManager = () => {
         probe?.available ? 'success' : 'error'
       );
       fetchProviders();
+      initializeAiWorkspace({ verifyInference: false });
     } catch (err) {
       notify(err.response?.data?.message || 'Connection test failed.', 'error');
     } finally {
@@ -345,6 +347,7 @@ const AIModelManager = () => {
       await axios.put(`/api/ai-providers/${id}/default`);
       notify('Default AI provider updated.', 'success');
       fetchProviders();
+      initializeAiWorkspace({ verifyInference: false });
     } catch (err) {
       notify(err.response?.data?.message || 'Failed to set default.', 'error');
     }
@@ -355,6 +358,7 @@ const AIModelManager = () => {
       await axios.delete(`/api/ai-providers/${id}`);
       notify('Provider removed.', 'info');
       fetchProviders();
+      initializeAiWorkspace({ verifyInference: false });
     } catch (err) {
       notify(err.response?.data?.message || 'Failed to remove provider.', 'error');
     }

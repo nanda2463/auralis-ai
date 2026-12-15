@@ -113,7 +113,8 @@ const Chat = () => {
   const [availableModels, setAvailableModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState('');
   const [cloudStatus, setCloudStatus] = useState(null);
-  const { readiness, aiConnected, aiChecking, aiError } = useNeural();
+  const [activeProviderInfo, setActiveProviderInfo] = useState(null);
+  const { readiness, aiConnected, aiChecking, aiError, refreshAiStatus } = useNeural();
 
   const bottomRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -130,11 +131,22 @@ const Chat = () => {
       .get('/api/ai-providers')
       .then((res) => {
         const models = res.data?.data?.models || [];
+        const providers = res.data?.data?.providers || [];
         const cs = res.data?.data?.cloudStatus || null;
         const aiMode = res.data?.data?.settings?.aiMode || 'auto';
         const routing = res.data?.data?.settings?.taskRouting?.generalAssistant;
         setAvailableModels(models);
         setCloudStatus(cs);
+
+        const activeByok =
+          providers.find((p) => p.isDefault && p.status === 'connected') ||
+          providers.find((p) => p.status === 'connected') ||
+          providers.find((p) => p.hasApiKey && p.providerType === 'nvidia-nemotron') ||
+          null;
+        setActiveProviderInfo(activeByok);
+        if (activeByok && readiness?.activeSource === 'none') {
+          refreshAiStatus();
+        }
 
         // Prefer real active Cloud model when Cloud is active/auto & available; never force stale Ollama tag
         if (aiMode !== 'local' && cs?.available && cs?.defaultModel) {
@@ -360,12 +372,15 @@ const Chat = () => {
 
             <div className="flex items-center space-x-2.5">
               {(() => {
+                const isLocalOnline =
+                  readiness?.activeSource === 'local' ||
+                  Boolean(activeProviderInfo && ['ollama', 'lmstudio'].includes(activeProviderInfo.providerType) && activeProviderInfo.status === 'connected');
                 const isCloudOrByokOnline =
                   Boolean(cloudStatus?.available) ||
                   readiness?.activeSource === 'cloud' ||
                   readiness?.activeSource === 'provider' ||
-                  (aiConnected && readiness?.activeSource !== 'local');
-                const isLocalOnline = readiness?.activeSource === 'local';
+                  Boolean(activeProviderInfo && !['ollama', 'lmstudio'].includes(activeProviderInfo.providerType)) ||
+                  (aiConnected && !isLocalOnline);
                 const isConnecting = aiChecking && !isCloudOrByokOnline && !isLocalOnline && !aiError;
                 const badgeClass = isCloudOrByokOnline
                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
@@ -386,24 +401,28 @@ const Chat = () => {
                   ? 'bg-rose-400'
                   : 'bg-amber-400';
                 const label = isCloudOrByokOnline
-                  ? readiness?.activeProviderName && readiness.activeProviderName !== 'Unavailable'
-                    ? `Online • ${readiness.activeProviderName}`
-                    : 'Online • NVIDIA Cloud'
+                  ? activeProviderInfo?.name ||
+                    (readiness?.activeProviderName && readiness.activeProviderName !== 'Unavailable'
+                      ? `Online • ${readiness.activeProviderName}`
+                      : 'Online • NVIDIA Cloud')
                   : isLocalOnline
-                  ? `Online • ${readiness?.activeProviderName || 'Local Ollama'}`
+                  ? `Online • ${activeProviderInfo?.name || readiness?.activeProviderName || 'Local Ollama'}`
                   : isConnecting
                   ? 'Connecting...'
                   : aiError
                   ? 'Config Error'
                   : 'Offline';
 
+                const displayLabel =
+                  isCloudOrByokOnline && !label.startsWith('Online') ? `Online • ${label}` : label;
+
                 return (
                   <span
-                    title={aiError || readiness?.verificationError || label}
+                    title={aiError || readiness?.verificationError || displayLabel}
                     className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium ${badgeClass}`}
                   >
                     <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
-                    <span>{label}</span>
+                    <span>{displayLabel}</span>
                   </span>
                 );
               })()}
