@@ -29,9 +29,9 @@ const router = express.Router();
  * @desc    Check local LLM connection status, active model, and capabilities
  * @access  Public / Optional Auth
  */
-router.get('/status', protectOptional, async (_req, res) => {
+router.get('/status', protectOptional, async (req, res) => {
   try {
-    const status = await getLlmStatus();
+    const status = await getLlmStatus(req.userId || null);
     res.json({ success: true, data: status });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });

@@ -55,19 +55,42 @@ export const checkOllamaStatus = async () => {
 /**
  * Returns overall LLM status distinguishing Managed Cloud AI and Local Ollama
  */
-export const getLlmStatus = async () => {
+export const getLlmStatus = async (userId = null) => {
   const [cloud, ollama] = await Promise.all([
     getManagedCloudStatus(),
     checkOllamaStatus(),
   ]);
 
-  const activeSource = cloud.available ? 'cloud' : ollama.available ? 'local' : 'none';
-  const primaryModel = cloud.available
+  let byokProvider = null;
+  if (userId) {
+    try {
+      const { default: AIProvider } = await import('../models/AIProvider.js');
+      const providers = await AIProvider.find({ userId }).sort({ isDefault: -1, createdAt: 1 });
+      byokProvider =
+        providers.find((p) => Boolean(p.encryptedApiKey) && p.status === 'connected') ||
+        null;
+    } catch {
+      byokProvider = null;
+    }
+  }
+
+  const activeSource = byokProvider
+    ? 'provider'
+    : cloud.available
+    ? 'cloud'
+    : ollama.available
+    ? 'local'
+    : 'none';
+  const primaryModel = byokProvider
+    ? cloud.defaultModel
+    : cloud.available
     ? cloud.defaultModel
     : ollama.available
     ? ollama.activeModel || OLLAMA_DEFAULT_MODEL
     : null;
-  const provider = cloud.available
+  const provider = byokProvider
+    ? byokProvider.name
+    : cloud.available
     ? cloud.providerName
     : ollama.available
     ? 'Ollama (Local)'

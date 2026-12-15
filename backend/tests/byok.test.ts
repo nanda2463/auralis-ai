@@ -4,6 +4,7 @@ import express from 'express';
 import jwt from 'jsonwebtoken';
 import aiProviderRoutes from '../routes/aiProviders.js';
 import { executeRoutedTask } from '../services/aiProviderService.js';
+import { getLlmStatus } from '../services/llmService.js';
 import { sequelize } from '../src/db/connection.js';
 import { UserRecord } from '../src/db/schema.js';
 
@@ -159,7 +160,14 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
         { status: 200 }
       );
     }
+    if (urlStr.includes('127.0.0.1:11434') || urlStr.includes('localhost:11434')) {
+      return new Response(JSON.stringify({ error: 'Local Ollama unavailable in cloud' }), { status: 503 });
+    }
     if (urlStr.includes('integrate.api.nvidia.com')) {
+      const authHeader = (init?.headers as Record<string, string>)?.Authorization || '';
+      if (authHeader.includes('nvapi-invalid-key')) {
+        return new Response(JSON.stringify({ detail: 'Invalid API key' }), { status: 401 });
+      }
       let reqModel = 'nvidia/nemotron-3-ultra-550b-a55b';
       try {
         const parsed = init?.body ? JSON.parse(String(init.body)) : {};
@@ -356,4 +364,35 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
     assert.equal(u3Chat.modelUsed, 'nvidia/nemotron-3-ultra-550b-a55b');
     assert.equal(u3Chat.executionSource, 'cloud');
   }
+
+  // Regression: if provider status was 'disconnected' (e.g. /models timeout), successful chat promotes it and getLlmStatus reports 'provider'
+  const u3Prov = providers.find((p) => p.userId === 303 && p.encryptedApiKey)!;
+  u3Prov.status = 'disconnected';
+  u3Prov.lastError = 'Connection timed out';
+  await executeRoutedTask({
+    userId: 303,
+    taskKey: 'generalAssistant',
+    messages: [{ role: 'user', content: 'Recover status' }],
+  });
+  assert.equal(u3Prov.status, 'connected');
+  assert.equal(u3Prov.lastError, null);
+  const statusAfterSuccess = await getLlmStatus(303);
+  assert.equal(statusAfterSuccess.activeSource, 'provider');
+  assert.equal(statusAfterSuccess.provider, 'User 3 NVIDIA NIM');
+
+  // Regression: HTTP 401 invalid key marks provider 'error' and getLlmStatus reports 'none' (never fake ONLINE)
+  const { encryptSecret } = await import('../services/aiProviderService.js');
+  u3Prov.encryptedApiKey = encryptSecret('nvapi-invalid-key');
+  await assert.rejects(
+    () =>
+      executeRoutedTask({
+        userId: 303,
+        taskKey: 'generalAssistant',
+        messages: [{ role: 'user', content: 'Should fail 401' }],
+      }),
+    /401/
+  );
+  assert.equal(u3Prov.status, 'error');
+  const statusAfter401 = await getLlmStatus(303);
+  assert.equal(statusAfter401.activeSource, 'none');
 });

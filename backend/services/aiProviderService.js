@@ -520,15 +520,41 @@ export async function executeRoutedTask({
         ? cloudCfg.defaultModel
         : rawTargetModel;
 
-    const res = await invokeProviderChat({
-      provider: targetProvider,
-      modelId: targetModelId,
-      messages,
-      temperature,
-      timeoutMs,
-      requiresImage,
-      requiresDocument,
-    });
+    let res;
+    try {
+      res = await invokeProviderChat({
+        provider: targetProvider,
+        modelId: targetModelId,
+        messages,
+        temperature,
+        timeoutMs,
+        requiresImage,
+        requiresDocument,
+      });
+    } catch (err) {
+      if (
+        targetProvider.id &&
+        typeof targetProvider.save === 'function' &&
+        /401|403|invalid api key|unauthorized|api key is missing/i.test(String(err?.message || ''))
+      ) {
+        targetProvider.status = 'error';
+        targetProvider.lastCheckedAt = new Date();
+        targetProvider.lastError = String(err.message).slice(0, 490);
+        await targetProvider.save().catch(() => {});
+      }
+      throw err;
+    }
+
+    if (
+      targetProvider.id &&
+      typeof targetProvider.save === 'function' &&
+      (targetProvider.status !== 'connected' || targetProvider.lastError)
+    ) {
+      targetProvider.status = 'connected';
+      targetProvider.lastCheckedAt = new Date();
+      targetProvider.lastError = null;
+      await targetProvider.save().catch(() => {});
+    }
     const execSource = isLocalOrPrivateUrl(targetProvider.baseUrl) ? 'local' : 'cloud';
     await recordAiUsage({
       userId,

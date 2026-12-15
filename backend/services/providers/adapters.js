@@ -108,7 +108,7 @@ function createOpenAiCompatibleAdapter({
     isLocal,
     curatedModels,
 
-    async testConnection({ baseUrl, apiKey, timeoutMs = 8000 }) {
+    async testConnection({ baseUrl, apiKey, timeoutMs = 15000 }) {
       const targetUrl = baseUrl || defaultBaseUrl;
       const ssrf = await resolveAndValidateEndpoint(targetUrl, {
         allowLocal: process.env.NODE_ENV !== 'production',
