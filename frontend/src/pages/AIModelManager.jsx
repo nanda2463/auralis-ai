@@ -218,7 +218,7 @@ const AIModelManager = () => {
     const preset = PROVIDER_PRESETS[formType];
     const requiresUserKey =
       preset?.requiresApiKey &&
-      !(formType === 'nvidia-nemotron' && cloudStatus?.available);
+      !(formType === 'nvidia-nemotron' && readiness?.cloud?.available);
     const keyRequired = requiresUserKey && !(editingProviderId && editingHasKey);
     if (keyRequired && !formApiKey.trim()) {
       return `API key is required for ${preset.label}.`;
@@ -714,6 +714,7 @@ const AIModelManager = () => {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -12 }}
               onSubmit={handleAddProvider}
+              noValidate
               className="glass-panel p-6 sm:p-8 space-y-5 border-purple-500/40"
             >
               <div className="flex items-center justify-between gap-3">
