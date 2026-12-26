@@ -235,12 +235,15 @@ async function cloudHttpRequest(urlStr, { method = 'GET', headers = {}, body = n
   }
 
   // Retry across resolved IPs (up to 3 passes) on transient ECONNRESET/ETIMEDOUT
-  const attempts = [...addresses, ...addresses, ...addresses];
+  const attempts = method === 'POST' ? addresses.slice(0, 1) : addresses;
+  const deadline = Date.now() + timeoutMs;
   let lastErr;
   for (let i = 0; i < attempts.length; i++) {
     const ip = attempts[i];
     try {
-      const res = await singleIpRequest(parsed, ip, { method, headers, body, timeoutMs });
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) throw new Error('Cloud request timed out');
+      const res = await singleIpRequest(parsed, ip, { method, headers, body, timeoutMs: remainingMs });
       lastGoodIpByHost.set(parsed.hostname, ip);
       return res;
     } catch (err) {
@@ -354,6 +357,7 @@ async function callCloudEndpoint({ model, messages, temperature = 0.4, timeoutMs
       timeoutMs: effectiveTimeoutMs,
     });
     if (!res.ok) {
+      if (res.status === 404) throw new Error(`NVIDIA inference returned HTTP 404 for ${model}. Verify endpoint access for this model in your NVIDIA account.`);
       throw new Error(`Cloud HTTP ${res.status}: ${sanitizeNetworkError({ message: res.bodyText.slice(0, 160) })}`);
     }
     const data = JSON.parse(res.bodyText);
@@ -385,26 +389,8 @@ export async function invokeManagedCloudChat({
   if (!isManagedCloudConfigured()) {
     throw new Error('Managed Cloud AI is not configured on this server.');
   }
-  const { defaultModel, fallbackModel } = getCloudConfig();
-  const primaryModel = modelOverride || defaultModel;
-  try {
-    return await callCloudEndpoint({ model: primaryModel, messages, temperature, timeoutMs });
-  } catch (primaryErr) {
-    if (fallbackModel && fallbackModel !== primaryModel) {
-      const fb = await callCloudEndpoint({
-        model: fallbackModel,
-        messages,
-        temperature,
-        timeoutMs,
-      });
-      return {
-        ...fb,
-        fallbackUsed: true,
-        primaryError: primaryErr.message,
-      };
-    }
-    throw primaryErr;
-  }
+  const model = modelOverride || getCloudConfig().defaultModel;
+  return callCloudEndpoint({ model, messages, temperature, timeoutMs });
 }
 
 export async function checkUserDailyQuota(userId, customLimit = null) {

@@ -54,7 +54,7 @@ export function isLocalOrPrivateUrl(urlStr = '') {
 export function isNvidiaCloudUrl(urlStr = '') {
   try {
     const parsed = new URL(String(urlStr).trim());
-    return parsed.hostname.toLowerCase().endsWith('integrate.api.nvidia.com');
+    return parsed.origin === 'https://integrate.api.nvidia.com' && !parsed.username && !parsed.password;
   } catch {
     return false;
   }
@@ -92,10 +92,10 @@ export async function ensureUserAIDefaults(userId) {
   const existingProviders = await AIProvider.find({ userId }).sort({ createdAt: 1 });
   let defaultProvider = existingProviders.find((p) => p.isDefault) || existingProviders[0];
 
-  if (isProd && cloudConfigured) {
+  if (cloudConfigured && (isProd || !defaultProvider)) {
     // Demote any stale localhost/private backend default provider in production
     if (
-      defaultProvider &&
+      isProd && defaultProvider &&
       defaultProvider.executionMode !== 'browser-direct' &&
       isLocalOrPrivateUrl(defaultProvider.baseUrl)
     ) {
@@ -458,9 +458,14 @@ export async function executeRoutedTask({
     defaultProvider && !REMOVED_CLOUD_PROVIDERS.has(defaultProvider.providerType)
       ? defaultProvider
       : null;
+  if (providerId === 'managed-cloud') {
+    if (mode === 'local') throw new Error('Select cloud mode to use NVIDIA Cloud.');
+    return tryCloud();
+  }
   const requestedProviderId = providerId || routeCfg.providerId;
   if (requestedProviderId) {
     const found = await AIProvider.findOne({ id: requestedProviderId, userId });
+    if (providerId && (!found || REMOVED_CLOUD_PROVIDERS.has(found.providerType))) throw new Error('Selected provider is unavailable. Choose a provider in AI Model Manager.');
     if (found && !REMOVED_CLOUD_PROVIDERS.has(found.providerType)) {
       selectedProvider = found;
     }
@@ -572,6 +577,12 @@ export async function executeRoutedTask({
     selectedProvider &&
     !isLocalOrPrivateUrl(selectedProvider.baseUrl) &&
     !isPlaceholderWithoutKey(selectedProvider);
+
+  if (providerId && selectedProvider) {
+    if (mode === 'local' && !isLocalOrPrivateUrl(selectedProvider.baseUrl)) throw new Error('Cloud provider selected in local mode.');
+    if (!isLocalOrPrivateUrl(selectedProvider.baseUrl) && !cloudPermittedForTask) throw new Error('Cloud processing is disabled for this task.');
+    return tryLocalOrConfiguredProvider();
+  }
 
   // Route according to aiMode: 'cloud' | 'local' | 'auto'
   // Never silently fall back to another provider.
