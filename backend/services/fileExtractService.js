@@ -1,7 +1,7 @@
 import fs from 'fs/promises';
 import path from 'path';
 import mammoth from 'mammoth';
-import officeParser from 'officeparser';
+import { parseOffice } from 'officeparser';
 import { PDFParse } from 'pdf-parse';
 
 const FILE_TYPE_MAP = {
@@ -36,16 +36,21 @@ export const extractTextFromFile = async (filePath, fileType) => {
     case 'pdf': {
       const buffer = await fs.readFile(filePath);
       const parser = new PDFParse({ data: new Uint8Array(buffer) });
-      const textResult = await parser.getText();
-      return (textResult.text || '').trim();
+      try {
+        const textResult = await parser.getText();
+        return (textResult.text || '').trim();
+      } finally {
+        await parser.destroy();
+      }
     }
     case 'docx': {
       const result = await mammoth.extractRawText({ path: filePath });
       return (result.value || '').trim();
     }
     case 'ppt': {
-      const text = await officeParser.parseOfficeAsync(filePath);
-      return (text || '').trim();
+      const document = await parseOffice(filePath);
+      const text = await document.to('text');
+      return text.value.trim();
     }
     default:
       throw new Error(`Unsupported file type: ${fileType}`);
