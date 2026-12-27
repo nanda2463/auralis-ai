@@ -112,9 +112,12 @@ const Chat = () => {
   const [attachedFile, setAttachedFile] = useState(null); // { name, content }
   const [availableModels, setAvailableModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState('');
-  const [cloudStatus, setCloudStatus] = useState(null);
-  const [activeProviderInfo, setActiveProviderInfo] = useState(null);
-  const { readiness, aiConnected, aiChecking, aiError, refreshAiStatus } = useNeural();
+  const [providers, setProviders] = useState([]);
+  const [providerRefresh, setProviderRefresh] = useState(0);
+  const [savingSelection, setSavingSelection] = useState(false);
+  const { readiness, aiChecking, aiError, refreshAiStatus } = useNeural();
+  const selectedModelInfo = availableModels.find((model) => String(model.id) === selectedModel);
+  const activeProviderInfo = providers.find((provider) => provider.id === selectedModelInfo?.providerId);
 
   const bottomRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -130,37 +133,35 @@ const Chat = () => {
     axios
       .get('/api/ai-providers')
       .then((res) => {
-        const models = res.data?.data?.models || [];
-        const providers = res.data?.data?.providers || [];
-        const cs = res.data?.data?.cloudStatus || null;
-        const aiMode = res.data?.data?.settings?.aiMode || 'auto';
-        const routing = res.data?.data?.settings?.taskRouting?.generalAssistant;
+        const data = res.data?.data || {};
+        const models = data.models || [];
         setAvailableModels(models);
-        setCloudStatus(cs);
-
-        const activeByok =
-          providers.find((p) => p.isDefault && p.status === 'connected') ||
-          providers.find((p) => p.status === 'connected') ||
-          providers.find((p) => p.hasApiKey && p.providerType === 'nvidia-nemotron') ||
-          null;
-        setActiveProviderInfo(activeByok);
-        if (activeByok && readiness?.activeSource === 'none') {
-          refreshAiStatus();
-        }
-
-        // Prefer real active Cloud model when Cloud is active/auto & available; never force stale Ollama tag
-        if (aiMode !== 'local' && cs?.available && cs?.defaultModel) {
-          setSelectedModel(cs.defaultModel);
-        } else if (readiness?.activeModelId && readiness?.activeSource !== 'none') {
-          setSelectedModel(readiness.activeModelId);
-        } else if (routing?.modelId) {
-          setSelectedModel(routing.modelId);
-        } else if (models[0]?.modelId) {
-          setSelectedModel(models[0].modelId);
-        }
+        setProviders(data.providers || []);
+        const selected = models.find((model) =>
+          model.providerId === data.selection?.providerId && model.modelId === data.selection?.modelId
+        );
+        setSelectedModel(selected ? String(selected.id) : '');
       })
       .catch(() => {});
-  }, [readiness?.activeModelId, readiness?.activeSource]);
+  }, [providerRefresh]);
+
+  const changeSelection = async (value) => {
+    const model = availableModels.find((item) => String(item.id) === value);
+    if (!model) return;
+    setSavingSelection(true);
+    setErrorMsg('');
+    try {
+      await axios.put('/api/ai-providers/routing', {
+        taskRouting: { generalAssistant: { providerId: model.providerId, modelId: model.modelId } },
+      });
+      setSelectedModel(value);
+      refreshAiStatus();
+    } catch (error) {
+      setErrorMsg(error.response?.data?.message || 'Unable to save your selected provider.');
+    } finally {
+      setSavingSelection(false);
+    }
+  };
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -231,11 +232,10 @@ const Chat = () => {
     const slowTimer = setTimeout(() => setSlowNotice(true), 8000);
 
     try {
-      const matchedModel = availableModels.find((m) => m.modelId === selectedModel);
       const data = await sendGeneralChat({
         messages: conversationMessages.map((m) => ({ role: m.role, content: m.content })),
-        model: selectedModel || undefined,
-        providerId: matchedModel?.providerId || undefined,
+        model: selectedModelInfo?.modelId,
+        providerId: selectedModelInfo?.providerId,
         signal: controller.signal,
       });
 
@@ -260,6 +260,8 @@ const Chat = () => {
         setLastFailedMessages(conversationMessages);
       }
     } finally {
+      setProviderRefresh((value) => value + 1);
+      refreshAiStatus();
       clearTimeout(slowTimer);
       inFlightRef.current = false;
       abortRef.current = null;
@@ -372,15 +374,13 @@ const Chat = () => {
 
             <div className="flex items-center space-x-2.5">
               {(() => {
-                const isLocalOnline =
-                  readiness?.activeSource === 'local' ||
-                  Boolean(activeProviderInfo && ['ollama', 'lmstudio'].includes(activeProviderInfo.providerType) && activeProviderInfo.status === 'connected');
-                const isCloudOrByokOnline =
-                  Boolean(cloudStatus?.available) ||
-                  readiness?.activeSource === 'cloud' ||
-                  readiness?.activeSource === 'provider' ||
-                  Boolean(activeProviderInfo && !['ollama', 'lmstudio'].includes(activeProviderInfo.providerType)) ||
-                  (aiConnected && !isLocalOnline);
+                const isVerified = Boolean(
+                  activeProviderInfo?.status === 'connected' &&
+                  activeProviderInfo.verifiedModelId === selectedModelInfo?.modelId &&
+                  readiness?.activeSource !== 'none'
+                );
+                const isLocalOnline = isVerified && readiness?.activeSource === 'local';
+                const isCloudOrByokOnline = isVerified && !isLocalOnline;
                 const isConnecting = aiChecking && !isCloudOrByokOnline && !isLocalOnline && !aiError;
                 const badgeClass = isCloudOrByokOnline
                   ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
@@ -404,7 +404,7 @@ const Chat = () => {
                   ? activeProviderInfo?.name ||
                     (readiness?.activeProviderName && readiness.activeProviderName !== 'Unavailable'
                       ? `Online • ${readiness.activeProviderName}`
-                      : 'Online • NVIDIA Cloud')
+                      : 'Online')
                   : isLocalOnline
                   ? `Online • ${activeProviderInfo?.name || readiness?.activeProviderName || 'Local Ollama'}`
                   : isConnecting
@@ -431,20 +431,23 @@ const Chat = () => {
                 <Cpu className="w-3.5 h-3.5 text-cyan-400" />
                 <select
                   value={selectedModel}
-                  onChange={(e) => setSelectedModel(e.target.value)}
+                  onChange={(e) => changeSelection(e.target.value)}
+                  disabled={savingSelection || loading}
                   className="bg-transparent text-xs font-mono text-zinc-200 focus:outline-none max-w-[230px]"
                 >
-                  {availableModels.length === 0 ? (
-                    <option value={selectedModel} className="bg-zinc-900">
-                      {selectedModel || readiness?.activeModelId || 'Loading active model...'}
+                  {!selectedModel && (
+                    <option value="" disabled className="bg-zinc-900">
+                      {readiness?.activeModelId || 'Select a provider model'}
                     </option>
-                  ) : (
-                    availableModels.map((m) => (
-                      <option key={m.id} value={m.modelId} className="bg-zinc-900">
-                        {m.isManagedCloud ? `${m.modelId} (Cloud)` : m.modelId}
-                      </option>
-                    ))
                   )}
+                  {availableModels.map((model) => {
+                    const owner = providers.find((provider) => provider.id === model.providerId);
+                    return (
+                      <option key={model.id} value={model.id} className="bg-zinc-900">
+                        {model.modelId}{owner ? ` · ${owner.name}` : ''}
+                      </option>
+                    );
+                  })}
                 </select>
               </div>
 

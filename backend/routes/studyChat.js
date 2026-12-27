@@ -94,14 +94,9 @@ router.post('/message', protect, async (req, res) => {
 router.get('/history', protect, async (req, res) => {
   try {
     const sessionId = req.query.sessionId || `s_${req.userId}`;
-    const messages = await StudyChatMessageModel.findAll({
-      where: {
-        userId: req.userId,
-        sessionId,
-      },
-      order: [['createdAt', 'ASC']],
-      limit: 50,
-    });
+    const messages = await StudyChatMessageModel.find({ userId: req.userId, sessionId })
+      .sort({ createdAt: 1, id: 1 })
+      .limit(50);
 
     res.json({
       success: true,

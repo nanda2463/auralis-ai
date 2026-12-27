@@ -2,8 +2,7 @@
  * Auralis AI LLM Service - Unified Multi-Model & NVIDIA Nemotron Integration
  * Defaults to NVIDIA Nemotron (nemotron-mini:4b), supports per-user provider routing.
  */
-import { executeRoutedTask } from './aiProviderService.js';
-import { getManagedCloudStatus } from './aiInitService.js';
+import { executeRoutedTask, getUserProviderStatus, isLocalOrPrivateUrl } from './aiProviderService.js';
 
 export const OLLAMA_DEFAULT_URL = process.env.OLLAMA_BASE_URL || 'http://127.0.0.1:11434';
 export const OLLAMA_DEFAULT_MODEL = process.env.OLLAMA_MODEL || 'nemotron-mini:4b';
@@ -53,60 +52,26 @@ export const checkOllamaStatus = async () => {
 };
 
 /**
- * Returns overall LLM status distinguishing Managed Cloud AI and Local Ollama
+ * Reports the selected user's verified provider and local runtime information.
  */
 export const getLlmStatus = async (userId = null) => {
-  const [cloud, ollama] = await Promise.all([
-    getManagedCloudStatus(),
+  const [selection, ollama] = await Promise.all([
+    getUserProviderStatus(userId),
     checkOllamaStatus(),
   ]);
-
-  let byokProvider = null;
-  if (userId) {
-    try {
-      const { default: AIProvider } = await import('../models/AIProvider.js');
-      const providers = await AIProvider.find({ userId }).sort({ isDefault: -1, createdAt: 1 });
-      byokProvider =
-        providers.find((p) => Boolean(p.encryptedApiKey) && p.status === 'connected') ||
-        null;
-    } catch {
-      byokProvider = null;
-    }
-  }
-
-  const activeSource = byokProvider
-    ? 'provider'
-    : cloud.available
-    ? 'cloud'
-    : ollama.available
-    ? 'local'
-    : 'none';
-  const primaryModel = byokProvider
-    ? cloud.defaultModel
-    : cloud.available
-    ? cloud.defaultModel
-    : ollama.available
-    ? ollama.activeModel || OLLAMA_DEFAULT_MODEL
-    : null;
-  const provider = byokProvider
-    ? byokProvider.name
-    : cloud.available
-    ? cloud.providerName
-    : ollama.available
-    ? 'Ollama (Local)'
-    : 'Unavailable';
-
+  const { provider, modelId, available, error } = selection;
+  const isLocal = provider && isLocalOrPrivateUrl(provider.baseUrl);
   return {
-    provider,
-    activeSource,
-    primaryModel,
+    provider: available ? provider.name : 'Unavailable',
+    activeSource: available ? (isLocal ? 'local' : 'provider') : 'none',
+    primaryModel: modelId,
     cloud: {
-      configured: Boolean(cloud.configured),
-      available: Boolean(cloud.available),
-      providerName: cloud.providerName,
-      activeModel: cloud.defaultModel,
-      fallbackModel: cloud.fallbackModel || null,
-      reason: cloud.reason || null,
+      configured: Boolean(provider && !isLocal && provider.hasApiKey),
+      available: available && !isLocal,
+      providerName: provider && !isLocal ? provider.name : 'Cloud BYOK',
+      activeModel: !isLocal ? modelId : null,
+      fallbackModel: null,
+      reason: error,
     },
     localLlm: {
       available: ollama.available,

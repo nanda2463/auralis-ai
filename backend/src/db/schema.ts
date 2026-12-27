@@ -625,6 +625,7 @@ class AIProviderRecord extends Model {
   declare executionMode: 'backend' | 'browser-direct';
   declare isDefault: boolean;
   declare status: 'connected' | 'disconnected' | 'error' | 'unknown';
+  declare verifiedModelId: string | null;
   declare lastCheckedAt: Date | null;
   declare lastError: string | null;
   declare readonly createdAt: Date;
@@ -659,6 +660,7 @@ AIProviderRecord.init(
       allowNull: false,
       defaultValue: 'unknown',
     },
+    verifiedModelId: { type: DataTypes.STRING(180), allowNull: true },
     lastCheckedAt: { type: DataTypes.DATE, allowNull: true },
     lastError: { type: DataTypes.STRING(500), allowNull: true },
   },

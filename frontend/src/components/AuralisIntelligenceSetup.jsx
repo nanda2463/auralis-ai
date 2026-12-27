@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Cloud,
@@ -70,7 +71,7 @@ const AuralisIntelligenceSetup = ({
               Your AI Workspace Observatory
             </h2>
             <p className="text-xs sm:text-sm text-slate-300 mt-1.5">
-              Auralis automatically assesses your device and connects you to ready-to-use intelligence—no API keys or terminal setup required.
+              Connect your cloud provider in AI Model Manager or configure a local AI runtime.
             </p>
 
             {/* 3 Status Cards */}
@@ -84,10 +85,10 @@ const AuralisIntelligenceSetup = ({
                   <Cloud className={`w-4 h-4 ${cloudAvailable ? 'text-emerald-400' : 'text-amber-400'}`} />
                 </div>
                 <div className="text-sm font-bold text-white">
-                  {cloudAvailable ? 'Cloud AI Connected' : 'Cloud Key Needed'}
+                  {cloudAvailable ? 'Cloud AI Connected' : readiness?.cloud?.configured ? 'Inference Unverified' : 'Cloud Key Needed'}
                 </div>
                 <p className="text-[11px] text-slate-400 mt-1 truncate">
-                  {readiness?.cloud?.defaultModel || 'nvidia/nemotron-mini-4b-instruct'}
+                  {readiness?.cloud?.defaultModel || 'No cloud model selected'}
                 </p>
               </div>
 
@@ -121,7 +122,7 @@ const AuralisIntelligenceSetup = ({
                   {localRunning ? 'Available & Running' : 'Not Configured'}
                 </div>
                 <p className="text-[11px] text-slate-400 mt-1">
-                  {localRunning ? 'Ollama / LM Studio detected' : 'Optional — Cloud AI ready'}
+                  {localRunning ? 'Ollama / LM Studio detected' : 'Ollama or LM Studio'}
                 </p>
               </div>
             </div>
@@ -136,8 +137,8 @@ const AuralisIntelligenceSetup = ({
               <div className="text-xs text-slate-200 leading-relaxed">
                 <div className="font-semibold text-white mb-0.5">Recommended Setup</div>
                 {profile?.tier === 'high-end'
-                  ? 'Your device supports GPU-accelerated local models. Use Automatic mode (Cloud AI default with optional Local AI for private notes and offline study).'
-                  : 'Managed Cloud AI is recommended for fast, lightweight performance without large local downloads.'}
+                  ? 'Your device supports GPU-accelerated local models for private notes and offline study.'
+                  : 'A cloud provider lets you use AI without downloading a local model.'}
               </div>
             </div>
 
@@ -160,14 +161,18 @@ const AuralisIntelligenceSetup = ({
                 <span>Enable Local AI (Optional)</span>
               </button>
 
-              <button
+              {!cloudAvailable && readiness?.activeSource !== 'local' ? (
+                <Link to="/ai-models" onClick={handlePrimary} className="btn-primary text-xs px-6 py-2.5">
+                  Open AI Model Manager
+                </Link>
+              ) : <button
                 type="button"
                 disabled={saving}
                 onClick={handlePrimary}
                 className="btn-primary text-xs px-6 py-2.5 flex items-center gap-2"
               >
                 <span>{saving ? 'Initializing...' : 'Start Using Auralis'}</span>
-              </button>
+              </button>}
             </div>
           </div>
         </motion.div>

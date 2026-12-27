@@ -1,6 +1,3 @@
-import https from 'node:https';
-import http from 'node:http';
-import dns from 'node:dns';
 import AIProvider from '../models/AIProvider.js';
 import AIModel from '../models/AIModel.js';
 import UserAISetting from '../models/UserAISetting.js';
@@ -9,49 +6,9 @@ import LocalRuntimeInstallation from '../models/LocalRuntimeInstallation.js';
 import ModelInstallation from '../models/ModelInstallation.js';
 import AIUsageRecord from '../models/AIUsageRecord.js';
 import AIConnectionHistory from '../models/AIConnectionHistory.js';
-import { ensureUserAIDefaults, testProviderConnection, inferModelCapabilities } from './aiProviderService.js';
-import { validateProviderEndpoint } from '../utils/cryptoAndSsrf.js';
+import { ensureUserAIDefaults, getUserProviderStatus, isLocalOrPrivateUrl, inferModelCapabilities } from './aiProviderService.js';
+import { getProviderAdapter } from './providers/adapters.js';
 
-export function getCloudConfig() {
-  return {
-    apiUrl:
-      process.env.AURALIS_CLOUD_API_URL ||
-      process.env.NVIDIA_BASE_URL ||
-      'https://integrate.api.nvidia.com/v1',
-    apiKey: process.env.AURALIS_CLOUD_API_KEY || process.env.NVIDIA_API_KEY || '',
-    defaultModel:
-      process.env.AURALIS_CLOUD_MODEL ||
-      process.env.NVIDIA_MODEL ||
-      'nvidia/nemotron-3-ultra-550b-a55b',
-    fallbackModel:
-      process.env.AURALIS_CLOUD_FALLBACK_MODEL || '',
-    dailyLimit: Number(process.env.AURALIS_CLOUD_DAILY_LIMIT || 100),
-    healthTimeoutMs: Number(process.env.AURALIS_CLOUD_HEALTH_TIMEOUT_MS || 12000),
-    requestTimeoutMs: Number(process.env.AURALIS_CLOUD_TIMEOUT_MS || 60000),
-  };
-}
-
-function sanitizeNetworkError(err, fallbackMsg = 'Cloud request failed') {
-  if (!err) return fallbackMsg;
-  if (err.name === 'AbortError') return 'Cloud request timed out';
-  const causeCode = err.cause?.code || err.cause?.message;
-  const raw = causeCode ? `${err.message} (${causeCode})` : err.message || fallbackMsg;
-  // Strip any accidental bearer/key tokens
-  return String(raw).replace(/Bearer\s+\S+/gi, 'Bearer [REDACTED]').replace(/nvapi-\S+/gi, '[REDACTED]');
-}
-
-export const CLOUD_API_URL =
-  process.env.AURALIS_CLOUD_API_URL ||
-  process.env.NVIDIA_BASE_URL ||
-  'https://integrate.api.nvidia.com/v1';
-export const CLOUD_API_KEY =
-  process.env.AURALIS_CLOUD_API_KEY || process.env.NVIDIA_API_KEY || '';
-export const CLOUD_DEFAULT_MODEL =
-  process.env.AURALIS_CLOUD_MODEL ||
-  process.env.NVIDIA_MODEL ||
-  'nvidia/nemotron-3-ultra-550b-a55b';
-export const CLOUD_FALLBACK_MODEL =
-  process.env.AURALIS_CLOUD_FALLBACK_MODEL || 'meta/llama-3.1-8b-instruct';
 export const CLOUD_DAILY_LIMIT = Number(process.env.AURALIS_CLOUD_DAILY_LIMIT || 100);
 
 export const LOCAL_MODEL_CATALOG = [
@@ -135,282 +92,10 @@ export const LOCAL_MODEL_CATALOG = [
 // Active download AbortControllers keyed by `${userId}:${modelId}`
 const activeDownloads = new Map();
 
-export function isManagedCloudConfigured() {
-  const { apiKey, apiUrl } = getCloudConfig();
-  return Boolean(apiKey && apiKey.trim().length > 8 && apiUrl);
-}
-
-const lastGoodIpByHost = new Map();
-
-async function singleIpRequest(parsed, ipAddress, { method, headers, body, timeoutMs, connectTimeoutMs = 6000 }) {
-  return new Promise((resolve, reject) => {
-    const transport = parsed.protocol === 'http:' ? http : https;
-    const reqHeaders = { ...headers, Host: parsed.host };
-    if (body !== null && !reqHeaders['Content-Length']) {
-      reqHeaders['Content-Length'] = Buffer.byteLength(body);
-    }
-
-    let connected = false;
-    let connectTimer = null;
-    const markConnected = () => {
-      connected = true;
-      if (connectTimer) {
-        clearTimeout(connectTimer);
-        connectTimer = null;
-      }
-    };
-
-    const req = transport.request(
-      {
-        host: ipAddress || parsed.hostname,
-        port: parsed.port || (parsed.protocol === 'http:' ? 80 : 443),
-        path: `${parsed.pathname}${parsed.search}`,
-        method,
-        headers: reqHeaders,
-        servername: parsed.hostname,
-        family: 4,
-        agent: false,
-        timeout: timeoutMs,
-      },
-      (res) => {
-        markConnected();
-        const chunks = [];
-        res.on('data', (chunk) => chunks.push(chunk));
-        res.on('end', () => {
-          resolve({
-            status: res.statusCode || 0,
-            ok: (res.statusCode || 0) >= 200 && (res.statusCode || 0) < 300,
-            bodyText: Buffer.concat(chunks).toString('utf8'),
-          });
-        });
-      }
-    );
-
-    connectTimer = setTimeout(() => {
-      if (!connected) {
-        const err = new Error(`Cloud TCP connect timed out after ${connectTimeoutMs}ms (${ipAddress})`);
-        err.code = 'ETIMEDOUT';
-        req.destroy(err);
-      }
-    }, connectTimeoutMs);
-
-    req.on('socket', (socket) => {
-      if (!socket.connecting) {
-        markConnected();
-      } else {
-        socket.once('connect', markConnected);
-        socket.once('secureConnect', markConnected);
-      }
-    });
-
-    req.on('timeout', () => {
-      markConnected();
-      const err = new Error(`Cloud request timed out after ${timeoutMs}ms`);
-      err.name = 'AbortError';
-      req.destroy(err);
-    });
-    req.on('error', (err) => {
-      markConnected();
-      reject(err);
-    });
-    if (body !== null) req.write(body);
-    req.end();
-  });
-}
-
-async function cloudHttpRequest(urlStr, { method = 'GET', headers = {}, body = null, timeoutMs = 15000 }) {
-  const parsed = new URL(urlStr);
-  let addresses = [parsed.hostname];
-  try {
-    const resolved = await dns.promises.lookup(parsed.hostname, { family: 4, all: true });
-    if (resolved.length > 0) {
-      addresses = resolved.map((r) => r.address);
-      const cachedIp = lastGoodIpByHost.get(parsed.hostname);
-      if (cachedIp && addresses.includes(cachedIp)) {
-        addresses = [cachedIp, ...addresses.filter((ip) => ip !== cachedIp)];
-      }
-    }
-  } catch {
-    // Fallback to hostname lookup inside transport.request
-  }
-
-  // Retry across resolved IPs (up to 3 passes) on transient ECONNRESET/ETIMEDOUT
-  const attempts = [...addresses, ...addresses, ...addresses];
-  let lastErr;
-  for (let i = 0; i < attempts.length; i++) {
-    const ip = attempts[i];
-    try {
-      const res = await singleIpRequest(parsed, ip, { method, headers, body, timeoutMs });
-      lastGoodIpByHost.set(parsed.hostname, ip);
-      return res;
-    } catch (err) {
-      lastErr = err;
-      const isTransient =
-        err?.code === 'ETIMEDOUT' ||
-        err?.code === 'ECONNREFUSED' ||
-        err?.code === 'ECONNRESET' ||
-        err?.code === 'EHOSTUNREACH';
-      if (!isTransient || i === attempts.length - 1) {
-        throw err;
-      }
-      await new Promise((r) => setTimeout(r, 250));
-    }
-  }
-  throw lastErr;
-}
-
-export async function getManagedCloudStatus() {
-  const { apiUrl, apiKey, defaultModel, fallbackModel, healthTimeoutMs } = getCloudConfig();
-  if (!isManagedCloudConfigured()) {
-    return {
-      configured: false,
-      available: false,
-      providerName: 'Auralis Cloud AI',
-      defaultModel,
-      fallbackModel,
-      reason: 'Managed Cloud AI API key (AURALIS_CLOUD_API_KEY or NVIDIA_API_KEY) is not configured on the backend server.',
-    };
-  }
-
-  const ssrf = validateProviderEndpoint(apiUrl, { allowLocal: false });
-  if (!ssrf.valid) {
-    return {
-      configured: true,
-      available: false,
-      providerName: 'Auralis Cloud AI',
-      defaultModel,
-      fallbackModel,
-      reason: ssrf.reason,
-    };
-  }
-
-  const modelsUrl = ssrf.normalizedUrl.endsWith('/v1')
-    ? `${ssrf.normalizedUrl}/models`
-    : `${ssrf.normalizedUrl}/v1/models`;
-
-  try {
-    const res = await cloudHttpRequest(modelsUrl, {
-      method: 'GET',
-      headers: { Authorization: `Bearer ${apiKey.trim()}` },
-      timeoutMs: healthTimeoutMs,
-    });
-    if (!res.ok) {
-      return {
-        configured: true,
-        available: false,
-        providerName: 'Auralis Cloud AI',
-        defaultModel,
-        fallbackModel,
-        reason: `Cloud endpoint returned HTTP ${res.status}`,
-      };
-    }
-    return {
-      configured: true,
-      available: true,
-      providerName: 'Auralis Cloud AI',
-      defaultModel,
-      fallbackModel,
-      reason: null,
-    };
-  } catch (err) {
-    return {
-      configured: true,
-      available: false,
-      providerName: 'Auralis Cloud AI',
-      defaultModel,
-      fallbackModel,
-      reason: err.name === 'AbortError'
-        ? `Cloud status check timed out after ${healthTimeoutMs}ms`
-        : sanitizeNetworkError(err, 'Cloud status check failed'),
-    };
-  }
-}
-
-async function callCloudEndpoint({ model, messages, temperature = 0.4, timeoutMs }) {
-  const { apiUrl, apiKey, requestTimeoutMs } = getCloudConfig();
-  const effectiveTimeoutMs = timeoutMs || requestTimeoutMs;
-  const ssrf = validateProviderEndpoint(apiUrl, { allowLocal: false });
-  if (!ssrf.valid) {
-    throw new Error(`Cloud endpoint rejected: ${ssrf.reason}`);
-  }
-  const baseUrl = ssrf.normalizedUrl;
-  const endpoint = baseUrl.endsWith('/v1') ? `${baseUrl}/chat/completions` : `${baseUrl}/v1/chat/completions`;
-
-  const start = Date.now();
-  try {
-    const payload = JSON.stringify({
-      model,
-      messages,
-      temperature,
-      stream: false,
-    });
-    const res = await cloudHttpRequest(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${apiKey.trim()}`,
-      },
-      body: payload,
-      timeoutMs: effectiveTimeoutMs,
-    });
-    if (!res.ok) {
-      throw new Error(`Cloud HTTP ${res.status}: ${sanitizeNetworkError({ message: res.bodyText.slice(0, 160) })}`);
-    }
-    const data = JSON.parse(res.bodyText);
-    const content = data.choices?.[0]?.message?.content || '';
-    if (!content.trim()) throw new Error('Auralis Cloud AI returned an empty response.');
-    const usage = data.usage || {};
-    return {
-      httpStatus: res.status,
-      content: content.trim(),
-      providerName: 'Auralis Cloud AI',
-      providerType: 'auralis-cloud',
-      executionSource: 'cloud',
-      modelUsed: data.model || model,
-      promptTokens: Number(usage.prompt_tokens || 0),
-      completionTokens: Number(usage.completion_tokens || 0),
-      latencyMs: Date.now() - start,
-    };
-  } catch (err) {
-    throw new Error(sanitizeNetworkError(err, 'Cloud completion failed'));
-  }
-}
-
-export async function invokeManagedCloudChat({
-  messages,
-  temperature = 0.4,
-  timeoutMs = 45000,
-  modelOverride = null,
-}) {
-  if (!isManagedCloudConfigured()) {
-    throw new Error('Managed Cloud AI is not configured on this server.');
-  }
-  const { defaultModel, fallbackModel } = getCloudConfig();
-  const primaryModel = modelOverride || defaultModel;
-  try {
-    return await callCloudEndpoint({ model: primaryModel, messages, temperature, timeoutMs });
-  } catch (primaryErr) {
-    if (fallbackModel && fallbackModel !== primaryModel) {
-      const fb = await callCloudEndpoint({
-        model: fallbackModel,
-        messages,
-        temperature,
-        timeoutMs,
-      });
-      return {
-        ...fb,
-        fallbackUsed: true,
-        primaryError: primaryErr.message,
-      };
-    }
-    throw primaryErr;
-  }
-}
-
 export async function checkUserDailyQuota(userId, customLimit = null) {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
   const usedToday = await AIUsageRecord.countSince(userId, since);
-  const limit = customLimit || getCloudConfig().dailyLimit;
+  const limit = customLimit || CLOUD_DAILY_LIMIT;
   return {
     usedToday,
     limit,
@@ -564,8 +249,7 @@ export async function detectLocalRuntimes(userId) {
 
   const results = [];
   for (const c of candidates) {
-    const probe = await testProviderConnection({
-      providerType: c.providerType,
+    const probe = await getProviderAdapter(c.providerType, c.endpointUrl).testConnection({
       baseUrl: c.endpointUrl,
       timeoutMs: 2500,
     });
@@ -604,112 +288,27 @@ export async function detectLocalRuntimes(userId) {
  * Never marks initialization verified unless an actual inference call succeeds.
  */
 export async function initializeUserAiWorkspace(userId, { verifyInference = false } = {}) {
-  const { defaultProvider, settings } = await ensureUserAIDefaults(userId);
-  const cloudCfg = getCloudConfig();
-  const [cloud, localRuntimes, deviceProfile, quota] = await Promise.all([
-    getManagedCloudStatus(),
+  const { settings } = await ensureUserAIDefaults(userId);
+  const [selection, localRuntimes, deviceProfile, quota] = await Promise.all([
+    getUserProviderStatus(userId, { verifyInference }),
     detectLocalRuntimes(userId),
     DeviceProfile.findOne({ userId }),
-    checkUserDailyQuota(userId, settings.dailyRequestLimit || cloudCfg.dailyLimit),
-  ]);
-
-  const runningLocal = localRuntimes.find((r) => r.available);
-  let activeSource = 'none';
-  let activeProviderName = 'Unavailable';
-  let activeModelId = cloudCfg.defaultModel;
-  let verifiedInference = false;
-  let verificationError = null;
-
-  const REMOVED_CLOUD_PROVIDERS = new Set([
-    'openai',
-    'gemini',
-    'anthropic',
-    'openrouter',
-    'groq',
-    'together',
+    checkUserDailyQuota(userId, settings.dailyRequestLimit || CLOUD_DAILY_LIMIT),
   ]);
   const mode = settings.aiMode || 'auto';
-  let byokProvider =
-    defaultProvider &&
-    !REMOVED_CLOUD_PROVIDERS.has(defaultProvider.providerType) &&
-    defaultProvider.encryptedApiKey
-      ? defaultProvider
-      : null;
-
-  if (!byokProvider) {
-    const allUserProviders = await AIProvider.find({ userId }).sort({ isDefault: -1, createdAt: 1 });
-    byokProvider =
-      allUserProviders.find(
-        (p) => !REMOVED_CLOUD_PROVIDERS.has(p.providerType) && Boolean(p.encryptedApiKey) && p.status === 'connected'
-      ) ||
-      allUserProviders.find(
-        (p) => !REMOVED_CLOUD_PROVIDERS.has(p.providerType) && Boolean(p.encryptedApiKey)
-      ) ||
-      null;
-  }
-
-  const hasUserByokProvider = Boolean(
-    byokProvider && byokProvider.encryptedApiKey && byokProvider.status === 'connected'
-  );
-  if (byokProvider && !hasUserByokProvider && (byokProvider.status === 'error' || byokProvider.status === 'disconnected')) {
-    verificationError = byokProvider.lastError || 'Provider credentials require validation in AI Model Manager.';
-  }
-  const tryCloudFirst = (mode === 'cloud' || mode === 'auto') && !hasUserByokProvider && cloud.available;
-
-  if (hasUserByokProvider && mode !== 'local') {
-    activeSource = 'provider';
-    activeProviderName = byokProvider.name;
-    const savedModels = await AIModel.find({ userId, providerId: byokProvider.id }).sort({ createdAt: 1 });
-    activeModelId =
-      settings.taskRouting?.generalAssistant?.modelId ||
-      savedModels[0]?.modelId ||
-      cloudCfg.defaultModel;
-  } else if (tryCloudFirst && cloud.available) {
-    activeSource = 'cloud';
-    activeProviderName = cloud.providerName;
-    activeModelId = cloud.defaultModel;
-    if (verifyInference) {
-      try {
-        const res = await invokeManagedCloudChat({
-          messages: [{ role: 'user', content: 'Reply with OK.' }],
-          temperature: 0,
-          timeoutMs: Math.max(25000, cloudCfg.healthTimeoutMs),
-        });
-        verifiedInference = Boolean(res.content);
-        activeModelId = res.modelUsed || activeModelId;
-      } catch (err) {
-        verificationError = err.message;
-      }
-    }
-  } else if (mode !== 'cloud' && runningLocal) {
-    activeSource = 'local';
-    activeProviderName = runningLocal.runtimeType === 'lmstudio' ? 'LM Studio (Local)' : 'Ollama (Local)';
-    const firstModel = runningLocal.models?.[0];
-    activeModelId =
-      (typeof firstModel === 'string' ? firstModel : firstModel?.modelId || firstModel?.name) ||
-      process.env.OLLAMA_MODEL ||
-      'nemotron-mini:4b';
-    if (verifyInference) {
-      try {
-        const res = await fetch(`${runningLocal.endpointUrl}/api/chat`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            model: activeModelId,
-            messages: [{ role: 'user', content: 'Reply with OK.' }],
-            stream: false,
-          }),
-        });
-        verifiedInference = res.ok;
-      } catch (err) {
-        verificationError = err.message;
-      }
-    }
-  } else if (defaultProvider && defaultProvider.status === 'connected') {
-    activeSource = 'provider';
-    activeProviderName = defaultProvider.name;
-    activeModelId = process.env.OLLAMA_MODEL || 'nemotron-mini:4b';
-  }
+  const { provider, modelId: activeModelId, available, error: verificationError } = selection;
+  const isLocal = provider && isLocalOrPrivateUrl(provider.baseUrl);
+  const activeSource = available ? (isLocal ? 'local' : 'provider') : 'none';
+  const activeProviderName = available ? provider.name : 'Unavailable';
+  const verifiedInference = available && verifyInference;
+  const cloud = {
+    configured: Boolean(provider && !isLocal && provider.hasApiKey),
+    available: available && !isLocal,
+    providerName: provider && !isLocal ? provider.name : 'Cloud BYOK',
+    defaultModel: !isLocal ? activeModelId : null,
+    fallbackModel: null,
+    reason: !isLocal ? verificationError : null,
+  };
 
   await recordConnectionEvent({
     userId,
