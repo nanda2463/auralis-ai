@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 const STATE_PALETTES = {
-  idle: { speed: 0.12, pulse: 0.012 },
+  idle: { speed: 0.29, pulse: 0.022 },
   thinking: { speed: 0.38, pulse: 0.03 },
   processing: { speed: 0.38, pulse: 0.03 },
   active_study: { speed: 0.19, pulse: 0.016 },
@@ -31,6 +31,8 @@ const pearlFragment = `
   uniform vec2 gaze;
   uniform float blink;
   uniform float speech;
+  uniform float joy;
+  uniform float tilt;
   void main() {
     vec3 n = normalize(vNormal);
     float light = max(dot(n, normalize(vec3(-0.55, 0.75, 0.6))), 0.0);
@@ -46,7 +48,8 @@ const pearlFragment = `
     pearl += 0.14 * pow(light, 16.0);
     // The lens is cut into the curved shell in view space. Fine gold
     // contours can rotate independently without turning the face away.
-    vec2 p = n.xy - gaze * 0.45;
+    float c = cos(tilt), s = sin(tilt);
+    vec2 p = mat2(c, -s, s, c) * n.xy - gaze * 0.45;
     vec2 lens = abs(p / vec2(0.735, 0.505));
     float d = pow(pow(lens.x, 2.55) + pow(lens.y, 2.55), 1.0 / 2.55);
     vec3 glass = mix(vec3(0.055, 0.069, 0.088), vec3(0.22, 0.25, 0.28),
@@ -57,11 +60,13 @@ const pearlFragment = `
     vec2 q = p - gaze;
     vec2 eye = vec2(abs(q.x) - 0.265, max(abs(q.y - 0.053) - 0.093 * blink, 0.0));
     eye.y /= mix(0.25, 1.0, blink);
-    float e = length(eye);
+    float dx = abs(q.x) - 0.265;
+    float arc = length(vec2(max(abs(dx) - 0.09, 0.0), q.y - 0.09 + 8.0 * dx * dx));
+    float e = mix(length(eye), arc * 1.65, joy);
     vec3 glow = mix(vec3(1.0, 0.79, 0.42), vec3(1.0, 0.45, 0.28), warmth);
     glass += glow * exp(-10.0 * e) * 0.46;
     glass = mix(glass, ivory, 1.0 - smoothstep(0.052, 0.072, e));
-    float smile = length(vec2(max(abs(q.x) - 0.105, 0.0),
+    float smile = length(vec2(max(abs(q.x) - 0.105 - joy * 0.038, 0.0),
       q.y + 0.183 - 3.1 * q.x * q.x));
     glass = mix(glass, glow, 1.0 - smoothstep(0.012 + speech, 0.028 + speech, smile));
     vec3 shell = mix(pearl, ivory, rim * 0.95);
@@ -132,6 +137,7 @@ const NeuralManifold3D = ({
     const uniforms = {
       phase: { value: 0 }, warmth: { value: 0 }, gaze: { value: new THREE.Vector2() },
       blink: { value: 1 }, speech: { value: 0 },
+      joy: { value: 0 }, tilt: { value: 0 },
     };
     const pearl = new THREE.Mesh(
       new THREE.SphereGeometry(0.86, 64, 48),
@@ -163,11 +169,15 @@ const NeuralManifold3D = ({
     let velY = 0;
     let userRotX = 0.12;
     let userRotY = -0.25;
+    let lastPointer = -10;
+    let greeting = -10;
     let hoverTiltX = 0;
     let hoverTiltY = 0;
 
     const onPointerDown = (e) => {
       isDragging = true;
+      greeting = elapsed;
+      lastPointer = elapsed;
       prevX = e.clientX;
       prevY = e.clientY;
       velX = 0;
@@ -176,6 +186,7 @@ const NeuralManifold3D = ({
     };
 
     const onPointerMove = (e) => {
+      lastPointer = elapsed;
       if (isDragging) {
         const dx = e.clientX - prevX;
         const dy = e.clientY - prevY;
@@ -200,6 +211,7 @@ const NeuralManifold3D = ({
     };
 
     const onPointerLeave = () => {
+      lastPointer = -10;
       hoverTiltX = 0;
       hoverTiltY = 0;
     };
@@ -277,12 +289,31 @@ const NeuralManifold3D = ({
       uniforms.phase.value += step * 2;
       uniforms.warmth.value += (Number(activeCfg === STATE_PALETTES.error) - uniforms.warmth.value) * lerp;
       const gaze = uniforms.gaze.value;
-      const follow = reduceMotion ? 0 : 1;
-      gaze.x += (hoverTiltY * 0.39 * follow - gaze.x) * lerp;
-      gaze.y += (-hoverTiltX * 0.36 * follow - gaze.y) * lerp;
-      const blinkTime = Math.abs((elapsed % 5.3) - 4.2);
-      uniforms.blink.value = reduceMotion ? 1 : THREE.MathUtils.smoothstep(blinkTime, 0.02, 0.14);
-      uniforms.speech.value = Math.min(1, Math.abs(smoothAudio)) * 0.045 * follow;
+      // Look around between interactions. Let a stationary cursor lose
+      // attention gently, so the eyes never stay pinned to one corner.
+      const ease = THREE.MathUtils.smoothstep;
+      const attention = 1 - ease(elapsed - lastPointer, 1.2, 2.2);
+      const cycle = elapsed % 12;
+      const glance = (start, end) => ease(cycle, start, start + 0.25)
+        * (1 - ease(cycle, end, end + 0.36));
+      const left = glance(0.55, 2.1);
+      const right = glance(3.7, 5.35);
+      const up = glance(8.1, 9.4);
+      const lookX = THREE.MathUtils.lerp(0.098 * (right - left), hoverTiltY * 0.46, attention);
+      const lookY = THREE.MathUtils.lerp(0.066 * up + 0.03 * left - 0.035 * right, -hoverTiltX * 0.46, attention);
+      const catchUp = 1 - Math.exp(-dt * 10);
+      gaze.x += (lookX - gaze.x) * catchUp;
+      gaze.y += (lookY - gaze.y) * catchUp;
+      const sinceTap = elapsed - greeting;
+      const happy = ease(sinceTap, 0, 0.18) * (1 - ease(sinceTap, 0.85, 1.22));
+      const joy = Math.max(happy, glance(6.25, 6.96));
+      const blinkTime = Math.min(Math.abs(cycle - 2.6), Math.abs(cycle - 5.65),
+        Math.abs(cycle - 10.3), Math.abs(cycle - 10.62));
+      uniforms.blink.value = reduceMotion ? 1 : ease(blinkTime, 0.028, 0.145);
+      uniforms.joy.value = joy * motionScale;
+      uniforms.tilt.value = (0.055 * Math.sin(elapsed * 1.65) - gaze.x * 1.3 + joy * 0.12) * motionScale;
+      uniforms.speech.value = smoothAudio * 0.045 * motionScale;
+      if (reduceMotion) gaze.set(0, 0);
       track.rotation.z += step;
       if (!isDragging && !reduceMotion) {
         userRotX += velX;
@@ -294,7 +325,9 @@ const NeuralManifold3D = ({
 
       const breath = Math.sin(elapsed * 1.4) * (activeCfg.pulse + smoothAudio * 0.04);
       rootGroup.scale.setScalar(1 + breath);
-      rootGroup.position.y = Math.sin(elapsed) * 0.038;
+      rootGroup.position.x = 0.043 * Math.sin(elapsed * 1.12) + gaze.x * 0.34;
+      rootGroup.position.y = 0.092 * Math.sin(elapsed * 1.82) + 0.055 * joy;
+      orbit.rotation.z = -0.34 + 0.16 * Math.sin(elapsed * 0.84);
       shellGroup.rotation.set(userRotX + hoverTiltX, userRotY + hoverTiltY, 0);
       orbit.rotation.x = 1.07 + 0.05 * Math.sin(elapsed * 0.5) + hoverTiltX * 0.3;
       renderer.render(scene, camera);
@@ -336,7 +369,7 @@ const NeuralManifold3D = ({
   return (
     <div
       ref={containerRef}
-      title="Drag to spin Auralis’s shell"
+      title="Tap to say hello or drag to spin Auralis’s shell"
       className={`w-full h-full cursor-grab active:cursor-grabbing select-none ${className}`}
     />
   );

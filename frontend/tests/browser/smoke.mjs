@@ -106,6 +106,30 @@ try {
   assert.equal(requestFor('/api/auth/login').body.email, user.email);
   record('Signup, OTP submission, sign-in, and password toggle');
 
+  const orb = page.locator('.study-orbit canvas');
+  await orb.waitFor();
+  // Compare only the opaque face. The scene behind the canvas moves independently.
+  const snapshot = async name => {
+    const box = await orb.boundingBox();
+    return page.screenshot({
+      clip: { x: Math.round(box.x + box.width / 2) - 48, y: Math.round(box.y + box.height / 2) - 33, width: 96, height: 66 },
+      path: fileURLToPath(new URL('./release/' + name + '.png', import.meta.url)),
+    });
+  };
+  const still = await snapshot('pearl-still');
+  await page.waitForTimeout(450);
+  assert.ok(still.equals(await snapshot('pearl-reduced')), 'Reduced motion keeps the pearl still');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.waitForTimeout(1100);
+  const first = await snapshot('pearl-glance');
+  await page.waitForTimeout(850);
+  assert.ok(!first.equals(await snapshot('pearl-hover')), 'The pearl moves without input');
+  await orb.click();
+  await page.waitForTimeout(320);
+  await snapshot('pearl-greeting');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  record('Dashboard pearl animates autonomously and respects reduced motion');
+
   await page.goto(base + '/');
   await page.getByRole('link', { name: 'Open Study Studio' }).click();
   await page.waitForURL('**/study');
