@@ -248,6 +248,24 @@ const sendViaGmailApi = async ({ to, subject, html, purpose }) => {
   }
 };
 
+export async function sendSecurityEmail(category) {
+  const to = process.env.SECURITY_ALERT_EMAIL?.trim();
+  const labels = {
+    limit: '20 rate-limited responses within five minutes',
+    auth: '30 rejected authentication requests within five minutes',
+    server: '5 server errors within five minutes',
+    test: 'Delivery test. No incident reported',
+  };
+  if (!isGmailApiConfigured() || !/^[^\s,;<>@]+@[^\s,;<>@]+\.[^\s,;<>@]+$/.test(to || '') ||
+      !Object.hasOwn(labels, category)) throw new Error('Invalid alert configuration');
+  await sendViaGmailApi({
+    to, purpose: 'security',
+    subject: 'Auralis security • ' + labels[category],
+    html: '<h2>Auralis AI</h2><p>' + labels[category] + '</p><p>' + new Date().toISOString() +
+      '</p><p>For an incident, review Render metrics and Cloudflare events. A threshold alone does not confirm an attack.</p>',
+  });
+}
+
 export const sendOtpEmail = async ({ to, name, otp, purpose = 'email_verification' }) => {
   if (!isEmailConfigured()) {
     throw new Error(
