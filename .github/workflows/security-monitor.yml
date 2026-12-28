@@ -1,0 +1,48 @@
+name: Auralis security monitor
+on:
+  schedule:
+    - cron: '23 * * * *'
+    - cron: '47 3 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/security-monitor.yml'
+      - 'monitoring/**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: auralis-security-monitor
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test alert rules offline
+        run: python3 -m unittest discover -s monitoring
+      - name: Check public production endpoints
+        run: python3 monitoring/check.py
+
+  dependencies:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main' && github.event.schedule != '23 * * * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [frontend, backend]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Audit production lockfile
+        working-directory: ${{ matrix.project }}
+        run: npm audit --omit=dev --package-lock-only
