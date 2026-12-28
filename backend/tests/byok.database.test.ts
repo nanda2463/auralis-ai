@@ -115,6 +115,28 @@ test('Two users keep isolated BYOK credentials and routing across real database 
     assert.equal(decryptSecret(persisted.encryptedApiKey), account.key);
   }
 
+  // Fail the child insert after the encrypted provider row was written.
+  const models = Object.values(sequelize.models).find(m => m.tableName === 'ai_models')!;
+  const providers = Object.values(sequelize.models).find(m => m.tableName === 'ai_providers')!;
+  const before = await providers.count();
+  models.addHook('beforeCreate', 'fixture-failure', () => {
+    throw Object.assign(new Error('Simulated schema mismatch'), {
+      original: { code: 'ER_BAD_FIELD_ERROR', errno: 1054 },
+    });
+  });
+  try {
+    const failed = await request('/ai-providers', tokens[0], 'POST', {
+      name: 'Rollback fixture', providerType: accounts[0].type, baseUrl: accounts[0].baseUrl,
+      apiKey: accounts[0].key, manualModelId: modelId, isDefault: true,
+    });
+    assert.equal(failed.status, 503);
+    assert.equal(failed.body.code, 'PROVIDER_SCHEMA_MISMATCH');
+    assert.equal(await providers.count(), before);
+    assert.equal((await AIProvider.findOne({ id: ids[0] }))?.isDefault, true);
+  } finally {
+    models.removeHook('beforeCreate', 'fixture-failure');
+  }
+
   const prompt = { prompt: 'Reply with only OK.' };
   assert.equal((await request('/ai/chat', undefined, 'POST', prompt)).status, 401);
   for (const [index, account] of accounts.entries()) {

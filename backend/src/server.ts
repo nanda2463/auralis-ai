@@ -5,6 +5,7 @@ import helmet from 'helmet';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Server } from 'node:http';
+import { ensureByokColumn } from './db/byokColumn.js';
 import { connectDB, isDbConnected } from './config/db.js';
 import {
   isEmailConfigured,
@@ -196,7 +197,16 @@ const assertProductionSecurityConfig = (): void => {
 
 export const startServer = async (): Promise<Server> => {
   assertProductionSecurityConfig();
-  await connectDB();
+  const db = await connectDB();
+  // This Render service starts directly without a pre-deploy migration command.
+  if (process.env.NODE_ENV === 'production' && process.env.RENDER_EXTERNAL_HOSTNAME === 'auralisai.onrender.com'
+      && process.env.RENDER_GIT_BRANCH === 'main') {
+    try {
+      await ensureByokColumn(db);
+    } catch {
+      throw new Error('BYOK column check failed. Verify database permissions and run db:migrate -- --byok-only.');
+    }
+  }
 
   if (httpServer) {
     await new Promise<void>((resolve) => httpServer!.close(() => resolve()));

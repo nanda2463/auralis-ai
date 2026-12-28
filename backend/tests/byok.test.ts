@@ -31,6 +31,8 @@ test('BYOK ignores global credentials and enforces multi-user isolation', async 
   let provSeq = 1;
   let modelSeq = 1;
 
+  // This suite stubs the ORM. The database suite verifies actual rollback.
+  mock.method(sequelize, 'transaction', async (run: (tx: object) => Promise<unknown>) => run({}));
   const byTable = (tableName: string) =>
     Object.values(sequelize.models).find((m) => m.tableName === tableName)!;
   const AIProviderRecord = byTable('ai_providers');

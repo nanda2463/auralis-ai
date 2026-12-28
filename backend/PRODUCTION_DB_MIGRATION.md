@@ -2,6 +2,8 @@
 
 ## BYOK release on the existing Render service
 
+The production API on `auralisai.onrender.com` checks the BYOK column after connecting when `NODE_ENV=production`, `RENDER_EXTERNAL_HOSTNAME=auralisai.onrender.com` and `RENDER_GIT_BRANCH=main`. This uses the same guarded operation as `--byok-only`. It adds only a missing nullable column and refuses to rewrite an existing incompatible column. If it fails, inspect the Render deployment logs and database DDL permissions before retrying. A connected health endpoint alone does not verify the schema or identify the live commit.
+
 From the repository root, with the approved production database connection exported securely in the shell:
 
 ```sh

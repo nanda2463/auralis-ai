@@ -1,3 +1,4 @@
+import { registerProvider } from '../src/db/schema.js';
 import express from 'express';
 import rateLimit from 'express-rate-limit';
 import { protect } from '../middleware/auth.js';
@@ -158,7 +159,29 @@ router.post('/test', protect, providerTestLimiter, probeProviderHandler);
  * @desc    Add a new AI provider for the authenticated user
  * @access  Private
  */
+function saveFailure(res, error, stage) {
+  const dbCode = error?.original?.code || error?.parent?.code;
+  const schema = ['ER_BAD_FIELD_ERROR', 'ER_NO_SUCH_TABLE', 'WARN_DATA_TRUNCATED', 'ER_TRUNCATED_WRONG_VALUE_FOR_FIELD'].includes(dbCode);
+  const code = schema ? 'PROVIDER_SCHEMA_MISMATCH'
+    : stage === 'encryption' ? 'PROVIDER_ENCRYPTION_UNAVAILABLE'
+    : dbCode === 'ER_DATA_TOO_LONG' ? 'PROVIDER_FIELD_TOO_LONG'
+    : dbCode === 'ER_DUP_ENTRY' ? 'PROVIDER_CONFLICT'
+    : stage === 'verification' ? 'PROVIDER_CHECK_FAILED' : 'PROVIDER_STORAGE_FAILED';
+  // Never log the Sequelize error, SQL, request, URL or provider response.
+  console.error('Provider registration failed', { stage, code, errno: Number(error?.original?.errno) || undefined });
+  const [status, message] = {
+    PROVIDER_SCHEMA_MISMATCH: [503, 'Provider storage needs a database migration. Contact support.'],
+    PROVIDER_ENCRYPTION_UNAVAILABLE: [503, 'Secure credential storage is unavailable. Contact support.'],
+    PROVIDER_FIELD_TOO_LONG: [400, 'A provider or model field exceeds the supported length.'],
+    PROVIDER_CONFLICT: [409, 'This configuration conflicts with a saved record. Refresh AI Model Manager.'],
+    PROVIDER_CHECK_FAILED: [502, 'Provider verification failed. Check the endpoint and selected model.'],
+    PROVIDER_STORAGE_FAILED: [503, 'Provider storage is unavailable. Refresh AI Model Manager before retrying.'],
+  }[code];
+  return res.status(status).json({ success: false, code, message });
+}
+
 const createProviderHandler = async (req, res) => {
+  let stage = 'validation';
   try {
     const {
       name,
@@ -199,8 +222,13 @@ const createProviderHandler = async (req, res) => {
       return res.status(400).json({ success: false, message: ssrf.reason });
     }
 
+    if (String(name).trim().length > 120 || ssrf.normalizedUrl.length > 500 || String(manualModelId || '').trim().length > 180) {
+      return res.status(400).json({ success: false, message: 'Use a name up to 120 characters, URL up to 500 and model ID up to 180.' });
+    }
+    stage = 'encryption';
     const encryptedKey = apiKey && String(apiKey).trim() ? encryptSecret(String(apiKey)) : null;
 
+    stage = 'defaults';
     // Auto-promote to default if requested OR if user has no existing default provider with an API key
     let shouldBeDefault = Boolean(isDefault);
     if (!shouldBeDefault && encryptedKey) {
@@ -213,6 +241,7 @@ const createProviderHandler = async (req, res) => {
 
     const requestedModelId = String(manualModelId || '').trim().slice(0, 180);
 
+    stage = 'verification';
     // Test connection if backend mode
     let probe = { available: false, error: null, models: [] };
     if (executionMode === 'backend') {
@@ -225,7 +254,7 @@ const createProviderHandler = async (req, res) => {
     }
 
     shouldBeDefault = shouldBeDefault && (executionMode === 'browser-direct' || probe.available);
-    const created = await AIProvider.create({
+    const provider = {
       userId: req.userId,
       name: String(name).trim(),
       providerType,
@@ -237,7 +266,7 @@ const createProviderHandler = async (req, res) => {
       verifiedModelId: probe.verifiedModelId || null,
       lastCheckedAt: executionMode === 'backend' ? new Date() : null,
       lastError: probe.error ? String(probe.error).slice(0, 490) : null,
-    });
+    };
 
     const modelsToSave = [...(probe.models || [])];
     if (requestedModelId && !modelsToSave.some((m) => m.modelId === requestedModelId)) {
@@ -249,25 +278,23 @@ const createProviderHandler = async (req, res) => {
       });
     }
 
-    const savedModels = [];
-    for (const m of modelsToSave.slice(0, 30)) {
-      const modelRow = await AIModel.create({
-        userId: req.userId,
-        providerId: created.id,
-        modelId: m.modelId,
-        displayName: m.displayName,
-        capabilities: m.capabilities,
-        contextLength: m.contextLength || 8192,
-        isAvailable: m.modelId === probe.verifiedModelId,
-      });
-      savedModels.push(modelRow);
-    }
-
-    if (created.isDefault) {
-      await AIProvider.updateMany({ userId: req.userId, id: { $ne: created.id } }, { isDefault: false });
-      const preferredModel = requestedModelId || probe.verifiedModelId || savedModels[0]?.modelId || adapter.defaultModel;
-      await syncDefaultTaskRouting(req.userId, created.id, preferredModel);
-    }
+    stage = 'registration';
+    const preferred = requestedModelId || probe.verifiedModelId;
+    const catalog = modelsToSave.filter(m => typeof m?.modelId === 'string' &&
+      m.modelId.trim() && m.modelId.length <= 180);
+    // The selected model may be late in a provider's long discovery list.
+    if (preferred) catalog.sort((a, b) => Number(b.modelId === preferred) - Number(a.modelId === preferred));
+    const rows = catalog.slice(0, 30).map(m => ({
+      modelId: m.modelId,
+      displayName: String(m.displayName || m.modelId).slice(0, 180),
+      capabilities: m.capabilities || inferModelCapabilities(m.modelId),
+      contextLength: Number.isSafeInteger(m.contextLength) && m.contextLength > 0 && m.contextLength <= 4294967295
+        ? m.contextLength : 8192,
+      isAvailable: m.modelId === probe.verifiedModelId,
+    }));
+    const { created, savedModels } = await registerProvider(
+      provider, rows, TASK_KEYS, preferred || rows[0]?.modelId || adapter.defaultModel
+    );
 
     const responseMessage =
       executionMode === 'browser-direct'
@@ -286,7 +313,7 @@ const createProviderHandler = async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: 'Unable to save AI provider configuration.' });
+    return saveFailure(res, error, stage);
   }
 };
 

@@ -34,6 +34,7 @@ test('AI providers routes validate inputs, mask API keys, and report accurate co
     },
   }));
 
+  mock.method(sequelize, 'transaction', async (run: (tx: object) => Promise<unknown>) => run({}));
   const AIProviderRecord = sequelize.models.AIProviderRecord;
   const AIModelRecord = sequelize.models.AIModelRecord;
   const UserAISettingRecord = sequelize.models.UserAISettingRecord;

@@ -812,6 +812,44 @@ UserAISettingRecord.init(
   }
 );
 
+// Probe the remote model before entering this transaction. A failed catalog
+// write must never leave a partial provider or replace a working default.
+export async function registerProvider(
+  provider: Record<string, unknown> & { userId: number },
+  models: Record<string, unknown>[],
+  tasks: string[],
+  modelId: string
+) {
+  return sequelize.transaction(async transaction => {
+    const { userId } = provider;
+    await UserRecord.findByPk(userId, { attributes: ['id'], transaction, lock: true });
+    const created = await AIProviderRecord.create(provider, { transaction });
+    const savedModels = [];
+    for (const model of models) {
+      savedModels.push(await AIModelRecord.create(
+        { ...model, userId, providerId: created.id }, { transaction }
+      ));
+    }
+    if (created.isDefault) {
+      await AIProviderRecord.update({ isDefault: false }, {
+        where: { userId, id: { [Op.ne]: created.id } }, transaction,
+      });
+      const settings = await UserAISettingRecord.findOne({ where: { userId }, transaction, lock: true });
+      const taskRouting = { ...settings?.taskRouting };
+      for (const task of tasks) taskRouting[task] = { providerId: created.id, modelId };
+      if (settings) {
+        settings.taskRouting = taskRouting;
+        await settings.save({ transaction });
+      } else {
+        await UserAISettingRecord.create({
+          userId, taskRouting, allowFallback: false, requestTimeoutMs: 45000,
+        }, { transaction });
+      }
+    }
+    return { created, savedModels };
+  });
+}
+
 export const UserAISetting = {
   create(data: Record<string, unknown>) {
     return UserAISettingRecord.create(data).then((row) => wrapRecord(row)!);

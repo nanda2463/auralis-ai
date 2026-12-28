@@ -1,4 +1,5 @@
 import '../config/env.js';
+import { BYOK_COLUMN, ensureByokColumn } from './byokColumn.js';
 import { DataTypes, type ModelAttributeColumnOptions } from 'sequelize';
 
 interface ColumnSpec {
@@ -6,12 +7,6 @@ interface ColumnSpec {
   column: string;
   spec: ModelAttributeColumnOptions;
 }
-
-const BYOK_COLUMN: ColumnSpec = {
-  table: 'ai_providers',
-  column: 'verifiedModelId',
-  spec: { type: DataTypes.STRING(180), allowNull: true },
-};
 
 const ADDITIVE_COLUMNS: ColumnSpec[] = [
   { table: 'user_ai_settings', column: 'aiMode', spec: { type: DataTypes.STRING(16), allowNull: false, defaultValue: 'auto' } },
@@ -36,15 +31,7 @@ async function runMigration() {
   if (process.argv.includes('--byok-only')) {
     try {
       await sequelize.authenticate();
-      const qi = sequelize.getQueryInterface();
-      const { table, column, spec } = BYOK_COLUMN;
-      const before = await qi.describeTable(table);
-      if (!before[column]) await qi.addColumn(table, column, spec);
-      const after = (await qi.describeTable(table))[column];
-      if (!after?.allowNull || !/^varchar\(180\)$/i.test(after.type)) {
-        throw new Error('Expected ai_providers.verifiedModelId to be nullable VARCHAR(180).');
-      }
-      console.log('Verified ai_providers.verifiedModelId is nullable VARCHAR(180).');
+      await ensureByokColumn(sequelize);
     } finally {
       await sequelize.close();
     }
