@@ -1,3 +1,4 @@
+import Companion from '../components/Companion';
 import { Link } from 'react-router-dom';
 import {
   ArrowDown, ArrowRight, BookOpen, Check, Clock3, FileText, FolderOpen,
@@ -99,7 +100,7 @@ export default function Landing() {
       <a className="landing-skip" href="#landing-main">Skip to content</a>
       <header className="landing-header">
         <nav className="landing-container landing-nav" aria-label="Main navigation">
-          <Brand />
+          <div className="landing-brand"><Companion /><Link to="/" aria-label="Auralis AI home">Auralis AI</Link></div>
           <div className="landing-nav-sections">
             {sections.map(([id, label]) => <a key={id} href={'#' + id}>{label}</a>)}
           </div>

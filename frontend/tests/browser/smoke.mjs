@@ -66,6 +66,11 @@ try {
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Focus Mode' }).click();
   assert.equal(new URL(page.url()).hash, '#focus');
   record('320px landing layout, keyboard skip link, section navigation, and reduced motion');
+  await page.getByRole('button', { name: 'Get help from Auralis' }).click();
+  await page.getByRole('dialog').waitFor();
+  assert.equal(await page.getByRole('textbox', { name: 'Quick question' }).count(), 0);
+  await page.keyboard.press('Escape');
+  record('Signed-out companion shows guidance without AI requests');
 
   for (const [filename, width, height] of [['homepage-mobile.png', 390, 844], ['homepage.png', 1440, 960]]) {
     await page.setViewportSize({ width, height });
@@ -128,7 +133,15 @@ try {
   const first = await snapshot('pearl-glance');
   await page.waitForTimeout(850);
   assert.ok(!first.equals(await snapshot('pearl-hover')), 'The pearl moves without input');
+  const center = await orb.boundingBox();
+  await page.mouse.move(center.x + 100, center.y + 100);
+  await page.mouse.down();
+  await page.mouse.move(center.x + 128, center.y + 100, { steps: 4 });
+  await page.mouse.up();
+  assert.equal(await page.getByRole('dialog').count(), 0);
   await orb.click();
+  await page.getByRole('dialog', { name: 'Ask Auralis' }).waitFor();
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(320);
   await snapshot('pearl-greeting');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -188,6 +201,21 @@ try {
   assert.equal(requestFor('/api/ai/chat').body.providerId, 21);
   assert.equal(requestFor('/api/ai/chat').body.model, 'fixture-alternate');
   record('BYOK model selection, reload persistence, and chat response');
+
+  const companion = page.locator('.companion-trigger');
+  const dialog = page.getByRole('dialog', { name: 'Ask Auralis' });
+  await companion.click();
+  await dialog.getByRole('textbox', { name: 'Quick question' }).fill('Explain photosynthesis');
+  await dialog.getByRole('textbox', { name: 'Quick question' }).press('Enter');
+  await dialog.getByText('This is the fixture chat response.').waitFor();
+  await dialog.screenshot({path: fileURLToPath(new URL('./release/companion.png', import.meta.url))});
+  assert.deepEqual(calls.filter(c => c.path === '/api/ai/chat').at(-1).body.messages,
+    [{ role: 'user', content: 'Explain photosynthesis' }]);
+  await dialog.getByLabel('Close companion').click();
+  await companion.click();
+  assert.equal(await dialog.getByText('Explain photosynthesis').count(), 0);
+  await page.keyboard.press('Escape');
+  record('Quick chat uses only submitted messages and clears on close');
 
   await page.keyboard.press('Control+k');
   await page.getByLabel('Search workspace modules').waitFor();

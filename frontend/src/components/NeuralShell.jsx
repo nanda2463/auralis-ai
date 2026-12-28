@@ -1,3 +1,4 @@
+import Companion from './Companion';
 import { createContext, useContext, useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
@@ -221,7 +222,7 @@ const NeuralShell = ({ children }) => {
         <div className="flex-1 flex flex-col min-w-0 lg:pl-56 xl:pl-60">
           {/* Top Command & Telemetry Header */}
           <header className="auralis-topbar sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-3 bg-[color:var(--ui-chrome)] backdrop-blur-md border-b border-[color:var(--ui-border)]">
-            <div className="flex items-center gap-3 flex-1 max-w-xl">
+            <div className="flex min-w-0 items-center gap-2 flex-1 max-w-xl">
               <button
                 onClick={() => setMobileOpen(true)}
                 className="lg:hidden p-2 rounded-xl bg-white/[0.06] border border-white/10 text-slate-200 hover:bg-white/10"
@@ -232,7 +233,8 @@ const NeuralShell = ({ children }) => {
 
               <button
                 onClick={() => setCmdOpen(true)}
-                className="flex-1 max-w-md flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-slate-900/60 hover:bg-slate-900/80 border border-white/[0.12] text-xs text-slate-300 transition-all shadow-inner"
+                aria-label="Search workspace"
+                className="min-w-0 flex-1 max-w-md flex items-center gap-2.5 px-3.5 py-2 rounded-full bg-slate-900/60 hover:bg-slate-900/80 border border-white/[0.12] text-xs text-slate-300 transition-all shadow-inner"
               >
                 <Search className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                 <span className="truncate text-slate-400">
@@ -242,6 +244,7 @@ const NeuralShell = ({ children }) => {
             </div>
 
             <div className="flex items-center gap-2 sm:gap-2.5 shrink-0">
+              {location.pathname !== '/dashboard' && <Companion />}
               {/* Active AI Model Pill */}
               <Link
                 to="/ai-models"

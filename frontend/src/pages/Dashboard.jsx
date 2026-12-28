@@ -1,3 +1,4 @@
+import Companion from '../components/Companion';
 import { lazy, Suspense, useEffect, useRef, useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
@@ -84,7 +85,7 @@ function StudyPearl({ coreState }) {
     <div className="study-pearl-fallback"><span /></div>
   </div>;
   return (
-    <div ref={shell} className="relative aspect-square w-[min(65%,16rem)]" data-pearl-motion={moving ? 'on' : 'off'}>
+    <div ref={shell} className="relative block aspect-square w-full" data-pearl-motion={moving ? 'on' : 'off'}>
       {saveData ? mark : (
         <Suspense fallback={mark}>
           <NeuralManifold3D coreState={coreState} moving={moving} cursor={cursor} />
@@ -393,7 +394,7 @@ const Dashboard = () => {
             </div>
 
             <div className="study-orbit lg:col-span-6 relative z-10 h-[265px] sm:h-[290px] flex items-center justify-center overflow-hidden">
-              <StudyPearl coreState={coreState} />
+              <Companion><StudyPearl coreState={coreState} /></Companion>
 
               {ORBITAL_NODES.map((node) => {
                 const Icon = node.icon;
