@@ -3,9 +3,9 @@ import { useLocation } from 'react-router-dom';
 
 const ROUTE_META = {
   '/': {
-    title: 'Auralis AI — Cognitive Workspace, Study Studio & Mood Intelligence',
+    title: 'Auralis AI — Study your notes and build a focus routine',
     description:
-      'Auralis AI unites an interactive Three-Panel Study Studio, Living Environments, multi-model AI routing, computer vision, and emotional wellness analytics.',
+      'Ask questions about your course materials in Study Studio, plan focused sessions and track progress. Connect your own AI provider to get started.',
     robots: 'index, follow',
   },
   '/login': {
@@ -15,7 +15,7 @@ const ROUTE_META = {
   },
   '/signup': {
     title: 'Create Account — Auralis AI',
-    description: 'Create a free Auralis AI account for Study Studio, Focus Environments, and AI wellness insights.',
+    description: 'Create an Auralis AI account for Study Studio, Focus Environments, and AI wellness insights.',
     robots: 'index, follow',
   },
   '/verify-otp': {
@@ -56,9 +56,7 @@ const RouteMeta = () => {
 
     const canonical = document.querySelector('link[rel="canonical"]');
     if (canonical && typeof window !== 'undefined') {
-      const origin = window.location.origin.includes('localhost')
-        ? 'https://auralis.ai'
-        : window.location.origin;
+      const origin = 'https://auralis-ai.cb6824.workers.dev';
       canonical.setAttribute('href', `${origin}${pathname}`);
     }
   }, [pathname]);

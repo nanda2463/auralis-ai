@@ -20,4 +20,4 @@ Disallow: /planner
 Disallow: /environments
 Disallow: /api/
 
-Sitemap: https://auralis.ai/sitemap.xml
+Sitemap: https://auralis-ai.cb6824.workers.dev/sitemap.xml

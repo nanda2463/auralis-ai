@@ -1,11 +1,10 @@
-import { useEffect, useState, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion } from 'framer-motion';
 import { useAuth } from '../context/AuthContext';
 import { useNeural } from '../context/NeuralContext';
 import { useEnvironment } from '../context/EnvironmentContext';
-import NeuralManifold3D from '../components/three/NeuralManifold3D';
 import {
   BookOpen,
   Code2,
@@ -27,6 +26,21 @@ import {
   ChevronRight,
   Smile,
 } from 'lucide-react';
+
+const NeuralManifold3D = lazy(() => import('../components/three/NeuralManifold3D'));
+
+function StudyPearl({ coreState }) {
+  const [saveData] = useState(() => Boolean(navigator.connection?.saveData));
+  const mark = <div className="w-full h-full flex items-center justify-center" aria-hidden="true">
+    <div className="study-pearl-fallback">A</div>
+  </div>;
+  if (saveData) return mark;
+  return (
+    <Suspense fallback={mark}>
+      <NeuralManifold3D coreState={coreState} />
+    </Suspense>
+  );
+}
 
 const MOOD_OPTIONS = [
   { label: 'Focused', emoji: '🎯', value: 'focused' },
@@ -328,7 +342,7 @@ const Dashboard = () => {
 
             <div className="study-orbit lg:col-span-6 relative z-10 h-[265px] sm:h-[290px] flex items-center justify-center overflow-hidden">
               <div className="relative aspect-square w-[min(65%,16rem)]">
-                <NeuralManifold3D coreState={coreState} />
+                <StudyPearl coreState={coreState} />
               </div>
 
               {ORBITAL_NODES.map((node) => {

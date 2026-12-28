@@ -167,6 +167,24 @@ export default function Landing() {
           </SurfaceCard>
         </section>
 
+        <section className="landing-container landing-questions" aria-labelledby="questions">
+          <h2 id="questions">Before your first session</h2>
+          <div>
+            <details>
+              <summary>Do I need an AI subscription?</summary>
+              <p>For AI answers, connect your own API key in AI Model Manager. Your provider sets its rates and limits. Check API pricing separately from any chat subscription.</p>
+            </details>
+            <details>
+              <summary>Who can process my notes?</summary>
+              <p>Auralis stores uploaded study material. Your questions and relevant document text may go to your selected provider. Check its privacy terms and leave sensitive information out.</p>
+            </details>
+            <details>
+              <summary>How should I check an answer?</summary>
+              <p>Compare the explanation with your course material. Try a similar problem on your own before moving on. AI can make mistakes.</p>
+            </details>
+          </div>
+        </section>
+
         <section className="landing-container landing-closing" aria-labelledby="landing-closing-title">
           <div>
             <h2 id="landing-closing-title">Ready for your next study session?</h2>
