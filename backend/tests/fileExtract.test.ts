@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
 import { strToU8, zipSync } from 'fflate';
-import { extractTextFromFile } from '../services/fileExtractService.js';
+import { readDocument } from '../services/documentReader.js';
+import { resolveFileType, extractTextFromFile } from '../services/fileExtractService.js';
 
 const officeRelationships = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const packageRelationships = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -64,7 +65,23 @@ test('Study Studio still extracts text from PDF, DOCX, and PPTX documents', asyn
   for (const fixture of fixtures) {
     const file = join(directory, fixture.name);
     await writeFile(file, fixture.data);
-    const text = await extractTextFromFile(file, fixture.type);
+    const text = await readDocument(file, fixture.type);
     assert.ok(text.includes(fixture.expected), `${fixture.name} should preserve its document text`);
   }
+});
+
+test('Study uploads reject unsupported, mislabeled, empty, oversized and broken documents', async t => {
+  assert.equal(resolveFileType('notes.pdf', 'text/plain'), null);
+  assert.equal(resolveFileType('notes.exe', 'application/pdf'), null);
+  const dir = await mkdtemp(join(tmpdir(), 'study-invalid-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'notes.pdf');
+  await writeFile(path, '');
+  await assert.rejects(extractTextFromFile(path, 'pdf'), /size/);
+  await truncate(path, 21 * 1024 * 1024);
+  await assert.rejects(extractTextFromFile(path, 'pdf'), /size/);
+  await writeFile(path, 'plain text');
+  await assert.rejects(extractTextFromFile(path, 'pdf'), /signature/);
+  await writeFile(path, '%PDF-1.4 broken');
+  await assert.rejects(readDocument(path, 'pdf'), /processing failed/);
 });

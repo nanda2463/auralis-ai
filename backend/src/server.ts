@@ -115,10 +115,17 @@ app.use(
     res: express.Response,
     _next: express.NextFunction
   ) => {
-    console.error('API Error:', err);
+    if (err.name === 'MulterError') {
+      const large = err.code === 'LIMIT_FILE_SIZE';
+      res.status(large ? 413 : 400).json({
+        success: false, message: large ? 'File exceeds upload limit' : 'Invalid upload',
+      });
+      return;
+    }
+    console.error('API request failed', Number(err.status || err.statusCode) || 500);
     const status = Number(err.status || err.statusCode) || 500;
     const message =
-      process.env.NODE_ENV === 'production' && status === 500
+      process.env.NODE_ENV === 'production' && status >= 500
         ? 'Internal Server Error'
         : err.message || 'Internal Server Error';
 

@@ -6,7 +6,9 @@ import { fileURLToPath } from 'url';
 import StudyResource from '../models/StudyResource.js';
 import StudySession from '../models/StudySession.js';
 import { protect } from '../middleware/auth.js';
-import { extractTextFromFile, resolveFileType } from '../services/fileExtractService.js';
+import { randomUUID } from 'node:crypto';
+import { readDocument } from '../services/documentReader.js';
+import { resolveFileType } from '../services/fileExtractService.js';
 import {
   askFromResources,
   generateNotesFromResources,
@@ -22,25 +24,19 @@ if (!fs.existsSync(uploadDir)) {
   fs.mkdirSync(uploadDir, { recursive: true });
 }
 
-const ALLOWED_EXT = ['.pdf', '.txt', '.docx', '.ppt', '.pptx'];
-
 const storage = multer.diskStorage({
   destination: uploadDir,
   filename: (req, file, cb) => {
-    const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-    cb(null, `u${req.userId}-${Date.now()}-${safe}`);
+    cb(null, randomUUID() + path.extname(file.originalname).toLowerCase());
   },
 });
 
 const upload = multer({
   storage,
-  limits: { fileSize: 20 * 1024 * 1024 },
+  limits: { files: 1, fields: 4, fieldSize: 1024, fileSize: 20 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (!ALLOWED_EXT.includes(ext)) {
-      return cb(new Error('Only PDF, TXT, DOCX, PPT, and PPTX files are allowed.'));
-    }
-    cb(null, true);
+    const type = resolveFileType(file.originalname, file.mimetype);
+    cb(null, Boolean(type) && file.originalname.length <= 255);
   },
 });
 
@@ -69,19 +65,19 @@ const sendStudyResourceError = (res, error) => {
 };
 
 router.post('/upload', protect, upload.single('file'), async (req, res) => {
-  let filePath = null;
+  const filePath = req.file?.path;
+  let stored = false;
   try {
     if (!req.file) {
-      return res.status(400).json({ success: false, message: 'No file uploaded.' });
+      return res.status(400).json({ success: false, message: 'Choose a PDF, TXT, DOCX, PPT or PPTX with a matching file type.' });
     }
 
-    filePath = req.file.path;
     const fileType = resolveFileType(req.file.originalname, req.file.mimetype);
     if (!fileType) {
       return res.status(400).json({ success: false, message: 'Unsupported file type.' });
     }
 
-    const extractedText = await extractTextFromFile(filePath, fileType);
+    const extractedText = await readDocument(filePath, fileType);
     if (!extractedText || extractedText.length < 20) {
       return res.status(400).json({
         success: false,
@@ -100,14 +96,20 @@ router.post('/upload', protect, upload.single('file'), async (req, res) => {
       extractedText,
     });
 
+    stored = true;
     res.status(201).json({
       success: true,
       message: 'Resource uploaded and processed.',
       data: { resource: toPublicResource(resource) },
     });
   } catch (error) {
-    if (filePath && fs.existsSync(filePath)) fs.unlinkSync(filePath);
-    res.status(500).json({ success: false, message: error.message });
+    if (error.cause === 'busy') return res.status(503).json({ success: false, message: 'Document processing is busy. Retry shortly.' });
+    if (error.cause === 'invalid') return res.status(422).json({ success: false, message: 'Unable to read this document. Check its format or try a smaller file.' });
+    res.status(500).json({ success: false, message: 'Unable to save the document.' });
+  } finally {
+    if (filePath && !stored) {
+      await fs.promises.rm(filePath, { force: true }).catch(() => console.warn('Upload cleanup failed'));
+    }
   }
 });
 
@@ -132,7 +134,7 @@ router.delete('/:id', protect, async (req, res) => {
       return res.status(404).json({ success: false, message: 'Resource not found.' });
     }
 
-    if (resource.storagePath && fs.existsSync(resource.storagePath)) {
+    if (resource.storagePath && path.dirname(path.resolve(resource.storagePath)) === uploadDir && fs.existsSync(resource.storagePath)) {
       fs.unlinkSync(resource.storagePath);
     }
 

@@ -113,7 +113,7 @@ const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
         <span className="text-xs font-semibold text-white">
           {uploading ? 'Uploading & Indexing...' : 'Click or drop file here'}
         </span>
-        <span className="text-[11px] text-slate-400 mt-0.5">Max 10MB</span>
+        <span className="text-[11px] text-slate-400 mt-0.5">Max 20 MB</span>
         <input
           type="file"
           accept=".pdf,.txt,.docx,.ppt,.pptx"
