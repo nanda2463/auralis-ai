@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import './study-studio.css';
 import axios from 'axios';
 import Navbar from '../components/Navbar';
 import EmotionalBackground from '../components/EmotionalBackground';
@@ -27,12 +28,12 @@ const TABS = [
   { id: 'quiz', label: 'Quick Quiz', icon: HelpCircle },
   { id: 'planner', label: 'Exam Plan', icon: Calendar },
   { id: 'focus', label: 'Timer', icon: Clock },
-  { id: 'chat-ai', label: 'Study Chat', icon: MessageSquare },
 ];
 
 const RESOURCE_TABS = new Set(['ask', 'from-notes', 'from-quiz', 'revision']);
 
 const StudyMode = () => {
+  const [panel, setPanel] = useState('library');
   const [activeTab, setActiveTab] = useState('ask');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -302,24 +303,21 @@ const StudyMode = () => {
         <Navbar />
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 pt-6 space-y-6">
           {/* Editorial Learning Studio Header */}
-          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-4 border-b border-white/[0.08]">
+          <header className="studio-heading">
             <div>
-              <div className="text-[11px] font-mono uppercase tracking-widest text-sky-400">
-                Study Studio • Three-Panel Learning Environment
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-white mt-0.5">
-                Study Studio
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-400 mt-1">
-                Personal Study Library on the left, Document & Quiz Workspace in the center, and Contextual AI Tutor on the right.
-              </p>
+              <h1 className="text-3xl font-bold tracking-tight">Study Studio</h1>
+              <p>{selectedResourceIds.length
+                ? `${selectedResourceIds.length} selected · Questions use these sources`
+                : 'Choose a source or work through a topic with your tutor.'}</p>
             </div>
-            <div className="text-[11px] font-mono text-slate-400">
-              {selectedResourceIds.length > 0
-                ? `${selectedResourceIds.length} document(s) scoped`
-                : 'All uploaded documents active'}
+            <div className="studio-switch" role="group" aria-label="Studio layout">
+              {[['library', 'Library', FileText], ['workspace', 'Workspace', BookOpen], ['tutor', 'Tutor', MessageSquare]].map(([id, label, Icon]) => (
+                <button key={id} type="button" aria-pressed={panel === id} onClick={() => setPanel(id)}>
+                  <Icon size={16} aria-hidden="true" />{label}
+                </button>
+              ))}
             </div>
-          </div>
+          </header>
 
           {error && (
             <div className="p-3 bg-rose-950/60 border border-rose-500/40 rounded-xl text-rose-200 text-xs">
@@ -327,48 +325,34 @@ const StudyMode = () => {
             </div>
           )}
 
-          {/* Three-Panel Learning Studio */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-            {/* LEFT PANEL: Personal Study Library */}
-            <aside className="lg:col-span-3 flex flex-col">
-              <StudyResourcePanel
-                selectedIds={selectedResourceIds}
-                onSelectionChange={setSelectedResourceIds}
-              />
+          <div className="studio-layout" data-panel={panel}>
+            <aside className="studio-library">
+              <StudyResourcePanel selectedIds={selectedResourceIds} onSelectionChange={setSelectedResourceIds} />
+              <button className="studio-continue btn-primary" type="button" onClick={() => setPanel('workspace')}>
+                Open workspace
+              </button>
             </aside>
 
-            {/* CENTER PANEL: Learning Workspace */}
-            <section className="lg:col-span-5 flex flex-col space-y-3.5">
-              {/* Frosted Glass Tab Pill Bar */}
-              <div className="rounded-2xl bg-slate-950/70 backdrop-blur-xl border border-white/[0.12] p-1.5 flex flex-wrap gap-1 shadow-lg">
-                {TABS.filter((t) => t.id !== 'chat-ai').map((tab) => {
-                  const Icon = tab.icon;
-                  const active = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => {
-                        setActiveTab(tab.id);
-                        setError('');
-                      }}
-                      className={`px-2.5 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all cursor-pointer ${
-                        active
-                          ? 'text-white bg-violet-600/80 shadow-[0_0_14px_rgba(124,58,237,0.45)]'
-                          : 'text-slate-300 hover:text-white hover:bg-white/[0.06]'
-                      }`}
-                    >
-                      <Icon className={`w-3.5 h-3.5 ${active ? 'text-white' : 'text-slate-400'}`} />
-                      <span>{tab.label}</span>
-                    </button>
-                  );
-                })}
+            <section className="studio-workspace" aria-label="Study workspace">
+              <div className="studio-tools" role="group" aria-label="Study tools">
+                {TABS.filter(tab => tab.resource).map(({ id, icon: Icon, label }) => (
+                  <button key={id} type="button" aria-pressed={activeTab === id}
+                    onClick={() => { setActiveTab(id); setError(''); }}>
+                    <Icon size={16} aria-hidden="true" />{label}
+                  </button>
+                ))}
+                <select aria-label="More study tools" value={RESOURCE_TABS.has(activeTab) ? '' : activeTab}
+                  onChange={event => { setActiveTab(event.target.value); setError(''); }}>
+                  <option value="" disabled>More tools</option>
+                  {TABS.filter(tab => !tab.resource).map(tab => (
+                    <option key={tab.id} value={tab.id}>{tab.label}</option>
+                  ))}
+                </select>
               </div>
-
-              <div className="glass-panel p-5 flex-1 flex flex-col">
+              <div className="glass-panel studio-paper">
                 {activeTab === 'ask' && (
                   <div className="flex flex-col flex-1">
-                    <h2 className="text-base font-bold text-white mb-1">Ask From Your Notes</h2>
+                    <h2 className="text-xl font-semibold mb-2">Ask your notes</h2>
                     <p className="text-slate-400 text-xs mb-3.5">
                       Your configured AI model answers using the documents selected in the Resource Library.
                     </p>
@@ -376,7 +360,7 @@ const StudyMode = () => {
                       <textarea
                         value={askQuestion}
                         onChange={(e) => setAskQuestion(e.target.value)}
-                        className="input-field min-h-[120px]"
+                        className="input-field min-h-[175px]"
                         placeholder="Ask about concepts, formulas, or sections in your uploaded notes..."
                         required
                       />
@@ -872,29 +856,11 @@ const StudyMode = () => {
             </div>
           )}
 
-          {activeTab === 'chat-ai' && (
-            <div>
-              <h2 className="text-base font-bold text-white mb-1">Study Chat AI</h2>
-              <p className="text-slate-400 text-xs mb-4">
-                Conversational academic tutor connected to your active AI provider.
-              </p>
-              <StudyChatInline errorSetter={setError} axios={axios} />
-            </div>
-          )}
               </div>
             </section>
-
-            {/* RIGHT PANEL: Contextual AI Tutor */}
-            <aside className="lg:col-span-4 glass-panel p-5 flex flex-col space-y-3">
-              <div className="border-b border-white/[0.08] pb-3">
-                <div className="text-[10px] font-mono uppercase tracking-wider text-indigo-400">
-                  Contextual AI Tutor
-                </div>
-                <h2 className="text-sm font-bold text-white mt-0.5">Interactive Study Assistant</h2>
-                <p className="text-[11px] text-slate-400">
-                  Ask follow-ups, request step-by-step derivations, or simplify concepts.
-                </p>
-              </div>
+            <aside className="studio-tutor glass-panel">
+              <h2 className="text-lg font-semibold">Study tutor</h2>
+              <p>Ask for a hint, a worked example or a simpler explanation.</p>
               <StudyChatInline errorSetter={setError} axios={axios} />
             </aside>
           </div>

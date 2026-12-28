@@ -115,6 +115,25 @@ try {
   assert.match(requestFor('/api/study/resources/upload').contentType, /multipart\/form-data/i);
   record('Signed-in Study Studio link and multipart document upload');
 
+  const switchPanel = name => page.getByRole('group', { name: 'Studio layout' })
+    .getByRole('button', { name, exact: true }).click();
+  const question = page.locator('.studio-paper textarea').first();
+  await switchPanel('Workspace');
+  await question.fill('Explain osmosis');
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await page.setViewportSize({ width, height: 840 });
+    for (const name of ['Tutor', 'Library', 'Workspace']) {
+      await switchPanel(name);
+      await page.locator('.studio-' + name.toLowerCase()).waitFor();
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 0, name + ' at ' + width);
+    }
+    assert.equal(await question.inputValue(), 'Explain osmosis');
+  }
+  await page.getByLabel('More study tools').selectOption('focus');
+  await page.getByRole('heading', { name: 'Study Focus Sessions' }).waitFor();
+  await page.setViewportSize({ width: 1440, height: 960 });
+  record('Studio panel switching, draft persistence, timer access and five viewport widths');
+
   await page.goto(base + '/');
   await page.getByRole('link', { name: 'Open Focus Mode' }).click();
   await page.getByRole('button', { name: 'Begin Session' }).click();

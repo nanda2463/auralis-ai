@@ -32,7 +32,7 @@ const NeuralManifold3D = lazy(() => import('../components/three/NeuralManifold3D
 function StudyPearl({ coreState }) {
   const [saveData] = useState(() => Boolean(navigator.connection?.saveData));
   const mark = <div className="w-full h-full flex items-center justify-center" aria-hidden="true">
-    <div className="study-pearl-fallback">A</div>
+    <div className="study-pearl-fallback"><span /></div>
   </div>;
   if (saveData) return mark;
   return (

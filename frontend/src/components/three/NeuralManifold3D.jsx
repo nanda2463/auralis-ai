@@ -28,6 +28,9 @@ const pearlFragment = `
   varying vec3 vNormal;
   uniform float phase;
   uniform float warmth;
+  uniform vec2 gaze;
+  uniform float blink;
+  uniform float speech;
   void main() {
     vec3 n = normalize(vNormal);
     float light = max(dot(n, normalize(vec3(-0.55, 0.75, 0.6))), 0.0);
@@ -41,7 +44,29 @@ const pearlFragment = `
     float lines = smoothstep(0.52, 0.99, cos(fold * 61.0));
     pearl = mix(pearl, brass, band * (0.18 + 0.48 * lines));
     pearl += 0.14 * pow(light, 16.0);
-    gl_FragColor = vec4(mix(pearl, ivory, rim * 0.95), 1.0);
+    // The lens is cut into the curved shell in view space. Fine gold
+    // contours can rotate independently without turning the face away.
+    vec2 p = n.xy - gaze * 0.45;
+    vec2 lens = abs(p / vec2(0.735, 0.505));
+    float d = pow(pow(lens.x, 2.55) + pow(lens.y, 2.55), 1.0 / 2.55);
+    vec3 glass = mix(vec3(0.055, 0.069, 0.088), vec3(0.22, 0.25, 0.28),
+                     smoothstep(-0.24, 0.52, p.y - 0.17 * p.x));
+    glass += 0.12 * smoothstep(0.83, 1.0, d);
+    glass += 0.085 * smoothstep(0.20, 0.24, p.y + 0.13 * p.x - p.x * p.x * 0.26);
+
+    vec2 q = p - gaze;
+    vec2 eye = vec2(abs(q.x) - 0.265, max(abs(q.y - 0.053) - 0.093 * blink, 0.0));
+    eye.y /= mix(0.25, 1.0, blink);
+    float e = length(eye);
+    vec3 glow = mix(vec3(1.0, 0.79, 0.42), vec3(1.0, 0.45, 0.28), warmth);
+    glass += glow * exp(-10.0 * e) * 0.46;
+    glass = mix(glass, ivory, 1.0 - smoothstep(0.052, 0.072, e));
+    float smile = length(vec2(max(abs(q.x) - 0.105, 0.0),
+      q.y + 0.183 - 3.1 * q.x * q.x));
+    glass = mix(glass, glow, 1.0 - smoothstep(0.012 + speech, 0.028 + speech, smile));
+    vec3 shell = mix(pearl, ivory, rim * 0.95);
+    shell = mix(shell, brass, 1.0 - smoothstep(1.045, 1.075, d));
+    gl_FragColor = vec4(mix(glass, shell, smoothstep(0.98, 1.01, d)), 1.0);
   }
 `;
 
@@ -104,28 +129,15 @@ const NeuralManifold3D = ({
     scene.add(rootGroup);
     rootGroup.add(shellGroup);
 
-    const uniforms = { phase: { value: 0 }, warmth: { value: 0 } };
+    const uniforms = {
+      phase: { value: 0 }, warmth: { value: 0 }, gaze: { value: new THREE.Vector2() },
+      blink: { value: 1 }, speech: { value: 0 },
+    };
     const pearl = new THREE.Mesh(
       new THREE.SphereGeometry(0.86, 64, 48),
       new THREE.ShaderMaterial({ uniforms, vertexShader: pearlVertex, fragmentShader: pearlFragment }),
     );
     shellGroup.add(pearl);
-
-    // Keep the Auralis mark facing the reader as the outer shell turns.
-    const shape = new THREE.Shape();
-    shape.moveTo(0, 0.36);
-    shape.lineTo(-0.28, -0.26);
-    shape.lineTo(-0.13, -0.26);
-    shape.lineTo(0, 0.03);
-    shape.lineTo(0.13, -0.26);
-    shape.lineTo(0.28, -0.26);
-    shape.closePath();
-    const ink = new THREE.MeshBasicMaterial({ color: 0x30343b });
-    const mark = new THREE.Mesh(new THREE.ShapeGeometry(shape), ink);
-    mark.position.z = 0.87;
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 16, 12), ink);
-    dot.position.set(0, -0.19, 0.87);
-    rootGroup.add(mark, dot);
 
     // Six points mirror the dashboard's six study and wellness shortcuts.
     const gold = new THREE.MeshBasicMaterial({ color: 0xe1bf86 });
@@ -264,6 +276,13 @@ const NeuralManifold3D = ({
       const step = dt * activeCfg.speed * motionScale;
       uniforms.phase.value += step * 2;
       uniforms.warmth.value += (Number(activeCfg === STATE_PALETTES.error) - uniforms.warmth.value) * lerp;
+      const gaze = uniforms.gaze.value;
+      const follow = reduceMotion ? 0 : 1;
+      gaze.x += (hoverTiltY * 0.39 * follow - gaze.x) * lerp;
+      gaze.y += (-hoverTiltX * 0.36 * follow - gaze.y) * lerp;
+      const blinkTime = Math.abs((elapsed % 5.3) - 4.2);
+      uniforms.blink.value = reduceMotion ? 1 : THREE.MathUtils.smoothstep(blinkTime, 0.02, 0.14);
+      uniforms.speech.value = Math.min(1, Math.abs(smoothAudio)) * 0.045 * follow;
       track.rotation.z += step;
       if (!isDragging && !reduceMotion) {
         userRotX += velX;
@@ -277,7 +296,7 @@ const NeuralManifold3D = ({
       rootGroup.scale.setScalar(1 + breath);
       rootGroup.position.y = Math.sin(elapsed) * 0.038;
       shellGroup.rotation.set(userRotX + hoverTiltX, userRotY + hoverTiltY, 0);
-      orbit.rotation.x = 1.18 + 0.09 * Math.sin(elapsed * 0.5) + hoverTiltX * 0.3;
+      orbit.rotation.x = 1.07 + 0.05 * Math.sin(elapsed * 0.5) + hoverTiltX * 0.3;
       renderer.render(scene, camera);
     };
 
@@ -297,7 +316,7 @@ const NeuralManifold3D = ({
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
 
-      [pearl.geometry, mark.geometry, dot.geometry, track.geometry, bead, pearl.material, ink, gold]
+      [pearl.geometry, track.geometry, bead, pearl.material, gold]
         .forEach(resource => resource.dispose());
       renderer.dispose();
       if (renderer.domElement.parentNode === container) {
@@ -309,7 +328,7 @@ const NeuralManifold3D = ({
   if (webglUnavailable) {
     return (
       <div className={`w-full h-full min-h-[220px] flex items-center justify-center ${className}`}>
-        <div className="study-pearl-fallback" aria-hidden="true">A</div>
+        <div className="study-pearl-fallback" aria-hidden="true"><span /></div>
       </div>
     );
   }
@@ -317,7 +336,7 @@ const NeuralManifold3D = ({
   return (
     <div
       ref={containerRef}
-      title="Drag to rotate Auralis AI Core"
+      title="Drag to spin Auralis’s shell"
       className={`w-full h-full cursor-grab active:cursor-grabbing select-none ${className}`}
     />
   );

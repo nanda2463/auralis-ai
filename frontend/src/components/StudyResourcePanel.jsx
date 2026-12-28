@@ -91,7 +91,7 @@ const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
           </span>
         </div>
         <p className="text-slate-400 text-xs mt-1">
-          PDF, PPTX, DOCX, TXT notes &amp; slides
+          PDF, PPT, PPTX, DOCX and TXT
         </p>
       </div>
 
@@ -103,7 +103,7 @@ const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
         }}
         onDragLeave={() => setDragActive(false)}
         onDrop={handleDrop}
-        className={`flex flex-col items-center justify-center text-center p-4 rounded-xl border border-dashed transition-all cursor-pointer mb-3.5 ${
+        className={`focus-within:ring-2 focus-within:ring-current flex flex-col items-center justify-center text-center p-4 rounded-xl border border-dashed transition-all cursor-pointer mb-3.5 ${
           dragActive
             ? 'border-cyan-400 bg-cyan-500/15'
             : 'border-white/15 bg-white/[0.03] hover:bg-violet-500/10 hover:border-violet-400/40'
@@ -117,7 +117,8 @@ const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
         <input
           type="file"
           accept=".pdf,.txt,.docx,.ppt,.pptx"
-          className="hidden"
+          className="sr-only"
+          aria-label="Upload a study document"
           disabled={uploading}
           onChange={handleUpload}
         />
@@ -162,7 +163,7 @@ const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
           </p>
         </div>
       ) : (
-        <ul className="flex-1 space-y-2 min-h-[200px] max-h-[380px] overflow-y-auto pr-1">
+        <ul className="flex-1 space-y-2 min-h-[84px] max-h-[380px] overflow-y-auto pr-1">
           {resources.map((r) => {
             const isSelected = selectedIds.includes(String(r.id));
             return (
