@@ -27,7 +27,7 @@ router.post('/', protect, async (req, res) => {
 
     res.status(201).json({ success: true, data: { reflection } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -49,7 +49,7 @@ router.get('/', protect, async (req, res) => {
 
     res.json({ success: true, data: { reflections } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 

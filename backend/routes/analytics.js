@@ -118,7 +118,7 @@ router.get('/mood-summary', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -133,7 +133,7 @@ router.post('/mood', protect, async (req, res) => {
     });
     res.status(201).json({ success: true, data: { entry } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 

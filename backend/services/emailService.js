@@ -136,7 +136,6 @@ const resolveSmtpTargetHost = async (host, isGmail) => {
     console.error('[email] Gmail SMTP IPv4 DNS resolution failed:', {
       host,
       code: dnsErr?.code || null,
-      message: dnsErr?.message || 'DNS resolution error',
     });
     const err = new Error('Unable to resolve Gmail SMTP IPv4 address.');
     err.code = dnsErr?.code || 'SMTP_DNS_FAILED';
@@ -328,8 +327,7 @@ export const sendOtpEmail = async ({ to, name, otp, purpose = 'email_verificatio
       purpose,
       recipient: maskEmailForLog(recipient),
       name: resendErr?.name || null,
-      message: resendErr?.message || 'Unknown Resend error',
     });
-    throw resendErr;
+    throw new Error('Email delivery failed.');
   }
 };

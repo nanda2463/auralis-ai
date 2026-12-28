@@ -96,7 +96,7 @@ Guidelines:
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -136,7 +136,7 @@ router.post('/end-session', protect, async (req, res) => {
       data: { reflection },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 

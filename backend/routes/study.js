@@ -31,7 +31,7 @@ router.post('/doubt', protect, async (req, res) => {
 
     res.json({ success: true, data: { result, sessionId: session._id } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -52,7 +52,7 @@ router.post('/notes', protect, async (req, res) => {
 
     res.json({ success: true, data: { result, sessionId: session._id } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -73,7 +73,7 @@ router.post('/quiz/generate', protect, async (req, res) => {
 
     res.json({ success: true, data: { quiz, sessionId: session._id } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -100,7 +100,7 @@ router.post('/quiz/submit', protect, async (req, res) => {
 
     res.json({ success: true, data: { graded } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -141,7 +141,7 @@ router.post('/focus/start', protect, async (req, res) => {
 
     res.status(201).json({ success: true, data: { session } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -163,7 +163,7 @@ router.put('/focus/complete', protect, async (req, res) => {
 
     res.json({ success: true, data: { session } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -176,7 +176,7 @@ router.get('/history', protect, async (req, res) => {
     const sessions = await StudySession.find(filter).sort({ createdAt: -1 }).limit(limit);
     res.json({ success: true, data: { sessions } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 

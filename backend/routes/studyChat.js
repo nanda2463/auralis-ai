@@ -83,10 +83,10 @@ router.post('/message', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Study chat error:', error);
+    console.error('Study chat error');
     res.status(500).json({
       success: false,
-      message: error.message || 'Error processing study chat message',
+      message: 'Error processing study chat message',
     });
   }
 });
@@ -110,7 +110,7 @@ router.get('/history', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 

@@ -14,7 +14,7 @@ router.get('/', protect, async (req, res) => {
     const plans = await StudyPlan.find({ userId: req.userId }).sort({ scheduledDate: 1, createdAt: -1 });
     res.json({ success: true, data: { plans } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -51,7 +51,7 @@ router.post('/', protect, async (req, res) => {
 
     res.status(201).json({ success: true, data: { plan } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -81,7 +81,7 @@ router.put('/:id', protect, async (req, res) => {
     await plan.save();
     res.json({ success: true, data: { plan } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -98,7 +98,7 @@ router.delete('/:id', protect, async (req, res) => {
     }
     res.json({ success: true, message: 'Study plan deleted.' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 

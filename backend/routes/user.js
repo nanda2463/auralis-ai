@@ -25,7 +25,7 @@ router.get('/profile', protect, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message || 'Error fetching profile',
+      message: 'Error fetching profile',
     });
   }
 });
@@ -68,7 +68,7 @@ router.put('/profile', protect, async (req, res) => {
   } catch (error) {
     res.status(500).json({
       success: false,
-      message: error.message || 'Error updating profile',
+      message: 'Error updating profile',
     });
   }
 });

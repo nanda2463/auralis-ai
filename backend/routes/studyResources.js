@@ -61,7 +61,7 @@ const sendStudyResourceError = (res, error) => {
   if (msg.includes('Cloud AI is paused for private documents')) {
     return res.status(403).json({ success: false, message: msg });
   }
-  return res.status(500).json({ success: false, message: msg });
+  return res.status(500).json({ success: false, message: 'Study request failed. Check your selected provider and try again.' });
 };
 
 router.post('/upload', protect, upload.single('file'), async (req, res) => {
@@ -123,7 +123,7 @@ router.get('/', protect, async (req, res) => {
       data: { resources: resources.map(toPublicResource) },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -141,7 +141,7 @@ router.delete('/:id', protect, async (req, res) => {
     await StudyResource.destroy({ _id: req.params.id, userId: req.userId });
     res.json({ success: true, message: 'Resource deleted.' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -219,7 +219,7 @@ router.post('/quiz/submit', protect, async (req, res) => {
 
     res.json({ success: true, data: { graded } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 

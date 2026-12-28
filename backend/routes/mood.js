@@ -167,10 +167,10 @@ router.post('/detect', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Emotion detection error:', error);
+    console.error('Emotion detection error');
     res.status(500).json({
       success: false,
-      message: error.message || 'Error processing AI emotion detection',
+      message: 'Error processing AI emotion detection',
     });
   }
 });
@@ -251,10 +251,10 @@ router.post('/detect-facial', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Facial expression detection error:', error);
+    console.error('Facial expression detection error');
     res.status(500).json({
       success: false,
-      message: error.message || 'Error processing facial expression detection',
+      message: 'Error processing facial expression detection',
     });
   }
 });
@@ -315,8 +315,8 @@ router.put('/:id/feedback', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Record feedback error:', error);
-    res.status(500).json({ success: false, message: error.message || 'Error saving user feedback' });
+    console.error('Record feedback error');
+    res.status(500).json({ success: false, message: 'Error saving user feedback' });
   }
 });
 
@@ -400,8 +400,8 @@ router.get('/trends', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Fetch trends error:', error);
-    res.status(500).json({ success: false, message: error.message || 'Error fetching trend analytics' });
+    console.error('Fetch trends error');
+    res.status(500).json({ success: false, message: 'Error fetching trend analytics' });
   }
 });
 
@@ -451,8 +451,8 @@ router.get('/', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Fetch mood entries error:', error);
-    res.status(500).json({ success: false, message: error.message || 'Error fetching mood entries' });
+    console.error('Fetch mood entries error');
+    res.status(500).json({ success: false, message: 'Error fetching mood entries' });
   }
 });
 
@@ -475,7 +475,7 @@ router.get('/:id', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -543,8 +543,8 @@ router.post('/', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Create mood entry error:', error);
-    res.status(500).json({ success: false, message: error.message || 'Error creating mood entry' });
+    console.error('Create mood entry error');
+    res.status(500).json({ success: false, message: 'Error creating mood entry' });
   }
 });
 
@@ -587,8 +587,8 @@ router.put('/:id', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Update mood entry error:', error);
-    res.status(500).json({ success: false, message: error.message || 'Error updating mood entry' });
+    console.error('Update mood entry error');
+    res.status(500).json({ success: false, message: 'Error updating mood entry' });
   }
 });
 
@@ -614,8 +614,8 @@ router.delete('/:id', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('Delete mood entry error:', error);
-    res.status(500).json({ success: false, message: error.message || 'Error deleting mood entry' });
+    console.error('Delete mood entry error');
+    res.status(500).json({ success: false, message: 'Error deleting mood entry' });
   }
 });
 

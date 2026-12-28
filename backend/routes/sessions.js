@@ -23,7 +23,7 @@ router.post('/start', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -51,7 +51,7 @@ router.put('/:sessionId/update', protect, async (req, res) => {
 
     res.json({ success: true, data: { session } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -100,7 +100,7 @@ router.put('/:sessionId/end', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -113,7 +113,7 @@ router.get('/', protect, async (req, res) => {
 
     res.json({ success: true, data: { sessions } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -161,7 +161,7 @@ router.get('/analytics', protect, async (req, res) => {
       data: { chartData: Object.values(chartMap) },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 

@@ -34,7 +34,7 @@ router.get('/status', protectOptional, async (req, res) => {
     const status = await getLlmStatus(req.userId || null);
     res.json({ success: true, data: status });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -55,7 +55,7 @@ router.get('/models', async (_req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -107,7 +107,7 @@ router.post('/chat', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -148,7 +148,7 @@ router.post('/generate', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -162,7 +162,7 @@ router.get('/recommend-sound', protect, async (req, res) => {
     const recommendation = await getSoundRecommendation(req.userId);
     res.json({ success: true, data: { recommendation } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -177,7 +177,7 @@ router.post('/initialize', protect, async (req, res) => {
     const status = await initializeUserAiWorkspace(req.userId, { verifyInference: Boolean(verifyInference) });
     res.json({ success: true, data: status });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -205,7 +205,7 @@ router.get('/readiness', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -249,7 +249,7 @@ router.post('/device-assessment', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -263,7 +263,7 @@ router.get('/device-profile', protect, async (req, res) => {
     const profile = await DeviceProfile.findOne({ userId: req.userId });
     res.json({ success: true, data: { profile } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -277,7 +277,7 @@ router.delete('/device-profile', protect, async (req, res) => {
     await DeviceProfile.destroy({ userId: req.userId });
     res.json({ success: true, message: 'Device profile deleted.' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -320,7 +320,7 @@ router.put('/mode', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -346,7 +346,7 @@ router.get('/local/catalog', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -382,7 +382,7 @@ router.post('/local/cancel', protect, async (req, res) => {
     const result = await cancelLocalModelInstall(req.userId, modelId);
     res.json({ success: true, data: result });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
@@ -396,7 +396,7 @@ router.delete('/local/installations/:id', protect, async (req, res) => {
     await ModelInstallation.destroy({ id: Number(req.params.id), userId: req.userId });
     res.json({ success: true, message: 'Installation record removed.' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to complete this request. Please try again.' });
   }
 });
 
