@@ -163,7 +163,8 @@ const NeuralManifold3D = ({
       track.add(point);
     }
     orbit.add(track);
-    rootGroup.add(orbit);
+    // The pearl follows the pointer. Its orbit has a separate world transform.
+    scene.add(orbit);
 
     // Interactive drag-to-rotate + inertial damping + hover tilt
     let isDragging = false;
@@ -296,7 +297,7 @@ const NeuralManifold3D = ({
       uniforms.joy.value = joy;
       uniforms.tilt.value = (0.055 * Math.sin(elapsed * 1.65) - gaze.x * 1.3 + joy * 0.21) * motionScale;
       uniforms.speech.value = smoothAudio * 0.045 * motionScale;
-      track.rotation.z += step;
+      track.rotation.z += dt * 0.58 * motionScale;
       if (!isDragging && !reduceMotion) {
         userRotX += velX;
         userRotY += velY;
@@ -309,9 +310,9 @@ const NeuralManifold3D = ({
       rootGroup.scale.setScalar(1 + breath);
       rootGroup.position.x = motionScale * (0.074 * Math.sin(elapsed * 1.12) + gaze.x * 0.44);
       rootGroup.position.y = motionScale * (0.12 * Math.sin(elapsed * 1.82) + 0.055 * joy + gaze.y * 0.32);
-      orbit.rotation.z = -0.34 + motionScale * 0.16 * Math.sin(elapsed * 0.84);
+      orbit.rotation.z = -0.28 + motionScale * 0.38 * Math.sin(elapsed * 0.66);
       shellGroup.rotation.set(userRotX + motionScale * hoverTiltX, userRotY + motionScale * hoverTiltY, 0);
-      orbit.rotation.x = 1.07 + motionScale * (0.05 * Math.sin(elapsed * 0.5) + hoverTiltX * 0.3);
+      orbit.rotation.x = 1.01 + motionScale * 0.09 * Math.cos(elapsed * 0.91);
       renderer.render(scene, camera);
     };
 

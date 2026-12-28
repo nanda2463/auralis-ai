@@ -7,7 +7,46 @@
   padding: 0;
 }
 .companion-hero { width: min(65%, 16rem); border-radius: 50%; }
-.companion-trigger { width: 44px; height: 44px; flex: none; border-radius: 50%; }
+.companion-trigger {
+  width: 64px;
+  height: 58px;
+  flex: none;
+  border-radius: 50%;
+}
+.companion-caption { display: none; }
+.companion-trigger .companion-face {
+  scale: 1.38;
+  box-shadow: inset 0 0 0 1px #a37d45, 0 3px 7px #39261238, 0 0 12px #eab75d38;
+}
+.auralis-topbar .companion-trigger {
+  display: flex;
+  justify-content: center;
+  gap: 18px;
+  width: auto;
+  min-width: 66px;
+  height: 52px;
+  padding: 0 16px 0 14px;
+  background: #30343b;
+  border: 1px solid #b89a6a;
+  border-radius: 999px;
+  box-shadow: 0 3px 10px #2b21151c;
+}
+.auralis-topbar .companion-trigger:hover { background: #41464e; }
+.auralis-topbar .companion-caption {
+  display: inline;
+  color: #fffefa;
+  font-size: .875rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+@media (max-width: 760px) {
+  .auralis-topbar .companion-trigger { padding-inline: 13px; min-width: 64px; }
+  .auralis-topbar .companion-caption { display: none; }
+}
+@media (max-width: 520px) {
+  .landing-nav .companion-trigger { width: 50px; }
+  .landing-nav .companion-face { scale: 1.19; }
+}
 .companion-brand { display: inline-flex; align-items: center; gap: .4rem; margin-bottom: .65rem; font-weight: 700; }
 .companion-face {
   display: grid;
@@ -54,12 +93,14 @@
   width: 6px; height: 5px; background: none; box-shadow: none; border-top: 2px solid #fffefa;
 }
 @media (prefers-reduced-motion: no-preference) {
+  .companion-trigger .companion-face::before { animation: companion-orbit 5s ease-in-out infinite alternate; }
   .companion-face { animation: companion-float 3.5s ease-in-out infinite; }
   .companion-glass i { animation: companion-blink 5s ease-in-out infinite; }
   .companion-face[data-state=processing] .companion-glass i { animation: companion-blink .8s ease-in-out infinite alternate; }
   .companion-face[data-state=processing] .companion-glass i + i { animation-delay: .2s; }
   .companion-face[data-state=focus_session] { animation: none; }
 }
+@keyframes companion-orbit { from { transform: rotate(-32deg); } to { transform: rotate(32deg); } }
 @keyframes companion-float { 50% { transform: translateY(-2px) rotate(6deg); } }
 @keyframes companion-blink { 0%, 92%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.12); } }
 .companion-dialog {

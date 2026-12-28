@@ -127,6 +127,7 @@ function Orb({ children, signedIn, path }) {
         dialog.current.showModal();
       }}>
       {children || <Face state={state} />}
+      {!children && signedIn && path !== '/' && <span className="companion-caption">Ask Auralis</span>}
     </button>
     {createPortal(<dialog ref={dialog} className="companion-dialog" aria-labelledby="companion-title"
       onClose={close} onClick={e => { if (e.target === dialog.current) dialog.current.close(); }}>
