@@ -78,6 +78,7 @@ const pearlFragment = `
 const NeuralManifold3D = ({
   coreState = 'idle',
   active = false,
+  moving = true,
   audioAmplitude = 0,
   className = '',
 }) => {
@@ -86,6 +87,8 @@ const NeuralManifold3D = ({
 
   const resolvedState = active && coreState === 'idle' ? 'active_study' : coreState;
   const targetCfgRef = useRef(STATE_PALETTES[resolvedState] || STATE_PALETTES.idle);
+  const motionRef = useRef(moving);
+  useEffect(() => { motionRef.current = moving; }, [moving]);
   const audioAmpRef = useRef(0);
 
   useEffect(() => {
@@ -170,7 +173,7 @@ const NeuralManifold3D = ({
     let userRotX = 0.12;
     let userRotY = -0.25;
     let lastPointer = -10;
-    let greeting = -10;
+    let greeting = 0.2;
     let hoverTiltX = 0;
     let hoverTiltY = 0;
 
@@ -222,6 +225,7 @@ const NeuralManifold3D = ({
     container.addEventListener('pointercancel', onPointerUp);
     container.addEventListener('pointerleave', onPointerLeave, { passive: true });
 
+    let paused = false;
     const updateSize = () => {
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -229,6 +233,7 @@ const NeuralManifold3D = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
+      paused = false;
     };
 
     const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateSize) : null;
@@ -251,19 +256,10 @@ const NeuralManifold3D = ({
     };
     const onContextRestored = () => {
       contextLost = false;
+      paused = false;
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
-
-    const motionQuery =
-      typeof window.matchMedia === 'function'
-        ? window.matchMedia('(prefers-reduced-motion: reduce)')
-        : null;
-    let reduceMotion = Boolean(motionQuery?.matches);
-    const onMotionChange = (e) => {
-      reduceMotion = e.matches;
-    };
-    motionQuery?.addEventListener?.('change', onMotionChange);
 
     let rafId = 0;
     let elapsed = 0;
@@ -277,6 +273,13 @@ const NeuralManifold3D = ({
         return;
       }
 
+      const reduceMotion = !motionRef.current;
+      if (paused && reduceMotion && !isDragging) {
+        clock.getDelta();
+        return;
+      }
+      if (paused && !reduceMotion) greeting = elapsed;
+      paused = reduceMotion;
       const dt = Math.min(clock.getDelta(), 0.1);
       const activeCfg = targetCfgRef.current;
       const lerp = Math.min(1, dt * 4);
@@ -306,12 +309,12 @@ const NeuralManifold3D = ({
       gaze.y += (lookY - gaze.y) * catchUp;
       const sinceTap = elapsed - greeting;
       const happy = ease(sinceTap, 0, 0.18) * (1 - ease(sinceTap, 0.85, 1.22));
-      const joy = Math.max(happy, glance(6.25, 6.96));
+      const joy = Math.max(happy, glance(6.25, 6.96)) * motionScale;
       const blinkTime = Math.min(Math.abs(cycle - 2.6), Math.abs(cycle - 5.65),
         Math.abs(cycle - 10.3), Math.abs(cycle - 10.62));
       uniforms.blink.value = reduceMotion ? 1 : ease(blinkTime, 0.028, 0.145);
       uniforms.joy.value = joy * motionScale;
-      uniforms.tilt.value = (0.055 * Math.sin(elapsed * 1.65) - gaze.x * 1.3 + joy * 0.12) * motionScale;
+      uniforms.tilt.value = (0.055 * Math.sin(elapsed * 1.65) - gaze.x * 1.3 + joy * 0.21) * motionScale;
       uniforms.speech.value = smoothAudio * 0.045 * motionScale;
       if (reduceMotion) gaze.set(0, 0);
       track.rotation.z += step;
@@ -325,8 +328,8 @@ const NeuralManifold3D = ({
 
       const breath = Math.sin(elapsed * 1.4) * (activeCfg.pulse + smoothAudio * 0.04);
       rootGroup.scale.setScalar(1 + breath);
-      rootGroup.position.x = 0.043 * Math.sin(elapsed * 1.12) + gaze.x * 0.34;
-      rootGroup.position.y = 0.092 * Math.sin(elapsed * 1.82) + 0.055 * joy;
+      rootGroup.position.x = 0.074 * Math.sin(elapsed * 1.12) + gaze.x * 0.34;
+      rootGroup.position.y = 0.134 * Math.sin(elapsed * 1.82) + 0.062 * joy;
       orbit.rotation.z = -0.34 + 0.16 * Math.sin(elapsed * 0.84);
       shellGroup.rotation.set(userRotX + hoverTiltX, userRotY + hoverTiltY, 0);
       orbit.rotation.x = 1.07 + 0.05 * Math.sin(elapsed * 0.5) + hoverTiltX * 0.3;
@@ -345,7 +348,6 @@ const NeuralManifold3D = ({
       window.removeEventListener('resize', updateSize);
       resizeObserver?.disconnect();
       intersectionObserver?.disconnect();
-      motionQuery?.removeEventListener?.('change', onMotionChange);
       renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
 

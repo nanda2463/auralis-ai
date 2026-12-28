@@ -119,7 +119,7 @@ try {
   const still = await snapshot('pearl-still');
   await page.waitForTimeout(450);
   assert.ok(still.equals(await snapshot('pearl-reduced')), 'Reduced motion keeps the pearl still');
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.getByRole('button', { name: 'Play orb animation' }).click();
   await page.waitForTimeout(1100);
   const first = await snapshot('pearl-glance');
   await page.waitForTimeout(850);
@@ -127,7 +127,8 @@ try {
   await orb.click();
   await page.waitForTimeout(320);
   await snapshot('pearl-greeting');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.getByRole('button', { name: 'Pause orb animation' }).click();
+  await page.getByRole('button', { name: 'Play orb animation' }).waitFor();
   record('Dashboard pearl animates autonomously and respects reduced motion');
 
   await page.goto(base + '/');

@@ -394,12 +394,11 @@
   box-shadow: 0 0 10px #ffdb97;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .study-pearl-fallback { animation: pearl-hover 3.6s ease-in-out infinite; }
-  .study-pearl-fallback span { animation: pearl-glance 8s ease-in-out infinite; }
-  .study-pearl-fallback span::before, .study-pearl-fallback span::after {
-    animation: pearl-blink 4.2s ease-in-out infinite;
-  }
+[data-pearl-motion="on"] .study-pearl-fallback { animation: pearl-hover 3.6s ease-in-out infinite; }
+[data-pearl-motion="on"] .study-pearl-fallback span { animation: pearl-glance 8s ease-in-out infinite; }
+[data-pearl-motion="on"] .study-pearl-fallback span::before,
+[data-pearl-motion="on"] .study-pearl-fallback span::after {
+  animation: pearl-blink 4.2s ease-in-out infinite;
 }
 @keyframes pearl-hover {
   0%, 100% { transform: translateY(4%) rotate(-4deg); }

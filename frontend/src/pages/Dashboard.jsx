@@ -16,6 +16,7 @@ import {
   CheckSquare,
   Award,
   Play,
+  Pause,
   FileText,
   UploadCloud,
   HelpCircle,
@@ -30,15 +31,33 @@ import {
 const NeuralManifold3D = lazy(() => import('../components/three/NeuralManifold3D'));
 
 function StudyPearl({ coreState }) {
+  const [moving, setMoving] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  useEffect(() => {
+    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const update = () => setMoving(!preference.matches);
+    preference.addEventListener('change', update);
+    return () => preference.removeEventListener('change', update);
+  }, []);
   const [saveData] = useState(() => Boolean(navigator.connection?.saveData));
   const mark = <div className="w-full h-full flex items-center justify-center" aria-hidden="true">
     <div className="study-pearl-fallback"><span /></div>
   </div>;
-  if (saveData) return mark;
+  const Icon = moving ? Pause : Play;
+  const label = moving ? 'Pause orb animation' : 'Play orb animation';
   return (
-    <Suspense fallback={mark}>
-      <NeuralManifold3D coreState={coreState} />
-    </Suspense>
+    <>
+      <div className="relative aspect-square w-[min(65%,16rem)]" data-pearl-motion={moving ? 'on' : 'off'}>
+        {saveData ? mark : (
+          <Suspense fallback={mark}>
+            <NeuralManifold3D coreState={coreState} moving={moving} />
+          </Suspense>
+        )}
+      </div>
+      <button type="button" className="study-shortcut absolute bottom-4 z-30 grid h-9 w-9 place-items-center rounded-full"
+        aria-label={label} title={label} onClick={() => setMoving(value => !value)}>
+        <Icon size={15} fill="currentColor" aria-hidden="true" />
+      </button>
+    </>
   );
 }
 
@@ -341,9 +360,7 @@ const Dashboard = () => {
             </div>
 
             <div className="study-orbit lg:col-span-6 relative z-10 h-[265px] sm:h-[290px] flex items-center justify-center overflow-hidden">
-              <div className="relative aspect-square w-[min(65%,16rem)]">
-                <StudyPearl coreState={coreState} />
-              </div>
+              <StudyPearl coreState={coreState} />
 
               {ORBITAL_NODES.map((node) => {
                 const Icon = node.icon;
