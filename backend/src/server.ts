@@ -53,21 +53,19 @@ app.disable('x-powered-by');
 app.use(
   helmet({
     crossOriginResourcePolicy: { policy: 'cross-origin' },
-    contentSecurityPolicy: false, // Allows flexible API usage across ports
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"] },
+    },
   })
 );
 
-// Security: Hardened CORS policy
+// Never cache account data, including failed requests. Apply quotas before decoding.
+app.use('/api', (_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
 app.use(cors(getCorsOptions()));
-
-// Security: Body parser with size limits
-app.use(express.json({ limit: '10mb' }));
-app.use(express.urlencoded({ extended: true, limit: '10mb' }));
-
-// Security: Input sanitization
-app.use(sanitizeInput);
-
-// Security: General API rate limiting
 app.use('/api/', apiLimiter);
 
 // Security: AI inference rate limiting
@@ -76,6 +74,18 @@ app.use('/api/chat', aiLimiter);
 app.use('/api/study', aiLimiter);
 app.use('/api/study-chat', aiLimiter);
 app.use('/api/mood', aiLimiter);
+
+// Keep document and audio multipart limits in their dedicated upload handlers.
+app.use('/api/auth', express.json({ limit: '64kb' }), express.urlencoded({
+  extended: false, limit: '64kb', parameterLimit: 32,
+}));
+app.use(express.json({ limit: '10mb' }));
+// The bundled body-parser supports depth, which Express 4's types omit.
+const formLimits: NonNullable<Parameters<typeof express.urlencoded>[0]> & { depth: number } = {
+  extended: true, limit: '10mb', parameterLimit: 256, depth: 16,
+};
+app.use(express.urlencoded(formLimits));
+app.use(sanitizeInput);
 
 // API Routes
 app.use('/api/auth', authRoutes);
@@ -124,6 +134,7 @@ app.use(
     res: express.Response,
     _next: express.NextFunction
   ) => {
+    if (res.headersSent) return _next(err);
     if (err.name === 'MulterError') {
       const large = err.code === 'LIMIT_FILE_SIZE';
       res.status(large ? 413 : 400).json({
@@ -131,12 +142,14 @@ app.use(
       });
       return;
     }
-    console.error('API request failed', Number(err.status || err.statusCode) || 500);
-    const status = Number(err.status || err.statusCode) || 500;
-    const message =
-      process.env.NODE_ENV === 'production' && status >= 500
-        ? 'Internal Server Error'
-        : err.message || 'Internal Server Error';
+    const requestedStatus = Number(err.status || err.statusCode);
+    const status = Number.isInteger(requestedStatus) && requestedStatus >= 400 && requestedStatus <= 599
+      ? requestedStatus : 500;
+    if (status >= 500) console.error('API request failed', status);
+    const message = status === 413 ? 'Request body too large.'
+      : status === 415 ? 'Unsupported request format.'
+      : status === 403 ? 'Request forbidden.'
+      : status >= 500 ? 'Internal Server Error' : 'Invalid request.';
 
     res.status(status).json({
       success: false,
@@ -221,6 +234,13 @@ export const startServer = async (): Promise<Server> => {
       console.log(`Security: Helmet, Rate-Limiting, and Input Sanitization active`);
       resolve(server);
     });
+
+    // Bound incoming transfers independently of the time needed for AI replies.
+    server.headersTimeout = 15_000;
+    server.requestTimeout = 120_000;
+    server.keepAliveTimeout = 5_000;
+    server.maxHeadersCount = 100;
+    server.maxRequestsPerSocket = 1_000;
 
     server.on('error', (error: NodeJS.ErrnoException) => {
       if (error.code === 'EADDRINUSE') {

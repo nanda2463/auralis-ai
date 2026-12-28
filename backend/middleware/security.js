@@ -51,27 +51,26 @@ export const apiLimiter = rateLimit({
  * Deep sanitization of request bodies to protect against prototype pollution
  * and strip null-byte injections.
  */
-export const sanitizeInput = (req, _res, next) => {
-  if (req.body && typeof req.body === 'object') {
-    const cleanObject = (obj) => {
-      for (const key of Object.keys(obj)) {
-        if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
-          delete obj[key];
-          continue;
-        }
-        // Never silently modify password fields
-        if (key === 'password' || key === 'confirmPassword') {
-          continue;
-        }
-        if (typeof obj[key] === 'string') {
-          // Remove null bytes
-          obj[key] = obj[key].replace(/\0/g, '');
-        } else if (typeof obj[key] === 'object' && obj[key] !== null) {
-          cleanObject(obj[key]);
-        }
+export const sanitizeInput = (req, res, next) => {
+  if (!req.body || typeof req.body !== 'object') return next();
+  const stack = [{ value: req.body, depth: 0 }];
+  let fields = 0;
+  while (stack.length) {
+    const { value, depth } = stack.pop();
+    const keys = Object.keys(value);
+    fields += keys.length;
+    if (depth > 32 || fields > 50000) {
+      return res.status(400).json({ success: false, message: 'Request structure exceeds supported limits.' });
+    }
+    for (const key of keys) {
+      if (key === '__proto__' || key === 'constructor' || key === 'prototype') {
+        delete value[key];
+      } else if (value[key] && typeof value[key] === 'object') {
+        stack.push({ value: value[key], depth: depth + 1 });
+      } else if (typeof value[key] === 'string' && !['password', 'confirmPassword', 'newPassword', 'currentPassword', 'apiKey'].includes(key)) {
+        value[key] = value[key].replace(/\0/g, '');
       }
-    };
-    cleanObject(req.body);
+    }
   }
   next();
 };
@@ -93,7 +92,7 @@ export const getCorsOptions = () => {
         .split(',')
         .map((o) => o.trim().replace(/\/+$/, ''))
         .filter(Boolean)
-    : defaultOrigins;
+    : process.env.NODE_ENV === 'production' ? [] : defaultOrigins;
 
   return {
     origin: (origin, callback) => {
@@ -106,7 +105,7 @@ export const getCorsOptions = () => {
         return callback(null, true);
       }
       if (process.env.NODE_ENV === 'production') {
-        return callback(new Error(`CORS origin not allowed: ${origin}`), false);
+        return callback(Object.assign(new Error('Origin not allowed'), { status: 403 }), false);
       }
       return callback(null, true);
     },
