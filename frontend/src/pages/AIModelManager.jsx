@@ -42,6 +42,27 @@ const PROVIDER_PRESETS = {
     requiresApiKey: false,
     hint: 'Local Ollama (or public HTTPS tunnel). Kept separate from NVIDIA Cloud; on Render, localhost requires Browser-Direct mode (OLLAMA_ORIGINS=*).',
   },
+  lmstudio: {
+    label: 'LM Studio (Local / Tunnel)',
+    defaultUrl: 'http://127.0.0.1:1234',
+    defaultModel: 'local-model',
+    requiresApiKey: false,
+    hint: 'Connect to the OpenAI-compatible server provided by LM Studio.',
+  },
+  'openai-compatible': {
+    label: 'OpenAI-Compatible',
+    defaultUrl: '',
+    defaultModel: '',
+    requiresApiKey: true,
+    hint: 'Enter your provider’s API base URL, model ID, and API key.',
+  },
+  custom: {
+    label: 'Custom Endpoint',
+    defaultUrl: '',
+    defaultModel: '',
+    requiresApiKey: false,
+    hint: 'Connect to a custom OpenAI-compatible endpoint.',
+  },
 };
 
 const TASK_LABELS = [
@@ -185,7 +206,9 @@ const AIModelManager = () => {
     setFormType(PROVIDER_PRESETS[provider.providerType] ? provider.providerType : 'nvidia-nemotron');
     setFormName(provider.name || '');
     setFormUrl(provider.baseUrl || '');
-    setFormModelId(providerModels[0]?.modelId || '');
+    const assistantRoute = routing.generalAssistant;
+    const routedModel = Number(assistantRoute?.providerId) === Number(provider.id) ? assistantRoute.modelId : null;
+    setFormModelId(routedModel || provider.verifiedModelId || providerModels[0]?.modelId || '');
     setFormApiKey('');
     setFormExecMode(provider.executionMode || 'backend');
     setFormDefault(Boolean(provider.isDefault));
@@ -216,9 +239,7 @@ const AIModelManager = () => {
       return 'Endpoint URL must use http:// or https://.';
     }
     const preset = PROVIDER_PRESETS[formType];
-    const requiresUserKey =
-      preset?.requiresApiKey &&
-      !(formType === 'nvidia-nemotron' && readiness?.cloud?.available);
+    const requiresUserKey = preset?.requiresApiKey || parsed.hostname === 'integrate.api.nvidia.com';
     const keyRequired = requiresUserKey && !(editingProviderId && editingHasKey);
     if (keyRequired && !formApiKey.trim()) {
       return `API key is required for ${preset.label}.`;
@@ -240,10 +261,23 @@ const AIModelManager = () => {
     setProbing(true);
     setProbeResult(null);
     try {
+      const savedProvider = providers.find((provider) => provider.id === editingProviderId);
+      if (savedProvider?.hasApiKey && !formApiKey.trim()) {
+        if (savedProvider.providerType !== formType || savedProvider.baseUrl !== formUrl.trim()) {
+          setFormError('Re-enter your API key to test a changed endpoint.');
+          return;
+        }
+        const res = await axios.post(`/api/ai-providers/${editingProviderId}/test`, {
+          manualModelId: formModelId.trim(),
+        });
+        setProbeResult(res.data?.data?.probe);
+        return;
+      }
       const res = await axios.post('/api/ai-providers/probe', {
         providerType: formType,
         baseUrl: formUrl.trim(),
         apiKey: formApiKey.trim(),
+        manualModelId: formModelId.trim(),
       });
       setProbeResult(res.data?.data);
     } catch (err) {
@@ -373,6 +407,7 @@ const AIModelManager = () => {
         requestTimeoutMs,
       });
       notify('Task-based model routing saved.', 'success');
+      initializeAiWorkspace({ verifyInference: false });
     } catch (err) {
       notify(err.response?.data?.message || 'Failed to save routing.', 'error');
     } finally {
@@ -461,8 +496,8 @@ const AIModelManager = () => {
 
             <div className="grid grid-cols-3 gap-2">
               {[
-                { id: 'auto', label: 'Automatic', desc: 'Cloud default + local when ready' },
-                { id: 'cloud', label: 'Cloud AI', desc: 'User BYOK / Cloud AI' },
+                { id: 'auto', label: 'Automatic', desc: 'Use your selected provider' },
+                { id: 'cloud', label: 'Cloud AI', desc: 'Use your cloud provider key' },
                 { id: 'local', label: 'Local AI', desc: 'On-device Ollama / LM Studio' },
               ].map((opt) => {
                 const active = (readiness?.aiMode || 'auto') === opt.id;
@@ -507,7 +542,7 @@ const AIModelManager = () => {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div className="p-3 rounded-xl bg-white/[0.04] border border-white/10 flex items-center justify-between gap-2">
-                <span className="text-slate-300 font-medium">NVIDIA Cloud AI</span>
+                <span className="text-slate-300 font-medium">Cloud provider</span>
                 <span className={`font-mono text-[11px] ${readiness?.cloud?.available ? 'text-emerald-300' : 'text-amber-300'}`}>
                   {readiness?.cloud?.available
                     ? `Connected • ${readiness.cloud.defaultModel}`
@@ -1008,7 +1043,7 @@ const AIModelManager = () => {
                     {/* Available Models + Capabilities */}
                     <div className="space-y-1.5">
                       <span className="text-[10px] uppercase font-bold text-slate-400">
-                        Available Models ({providerModels.length})
+                        Models ({providerModels.length})
                       </span>
                       <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
                         {providerModels.map((m) => (

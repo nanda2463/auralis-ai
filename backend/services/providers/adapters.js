@@ -12,6 +12,26 @@ export function sanitizeProviderError(message, fallback = 'Provider request fail
     .slice(0, 480);
 }
 
+export function redactProviderKey(value, apiKey) {
+  return typeof value === 'string' && apiKey ? value.replaceAll(apiKey, '[REDACTED]') : value;
+}
+
+function inferenceHttpError(label, status) {
+  const details = {
+    401: 'The provider rejected your API key. Check it in AI Model Manager.',
+    403: 'Your API key does not have permission to use this model.',
+    404: 'The model or inference endpoint is unavailable for this account.',
+    429: 'The provider rate limit or quota was reached.',
+  };
+  return new Error(`${label} HTTP ${status}. ${details[status] || 'The provider request failed.'}`);
+}
+
+function providerRequestError(err) {
+  return new Error(err.name === 'AbortError' || err.name === 'TimeoutError'
+    ? 'Provider request timed out.'
+    : 'Unable to complete the provider request.');
+}
+
 export function inferModelCapabilities(modelId = '') {
   const lower = String(modelId).toLowerCase();
   const isVision =
@@ -54,10 +74,10 @@ function parseOpenAiModelList(data) {
   return list
     .map((m) => {
       const id = typeof m === 'string' ? m : m?.id;
-      if (!id) return null;
+      if (typeof id !== 'string' || !id.trim() || id.length > 180) return null;
       return {
         modelId: id,
-        displayName: m?.name || id,
+        displayName: typeof m?.name === 'string' && m.name.length <= 180 ? m.name : id,
         capabilities: inferModelCapabilities(id),
         contextLength: Number(m?.context_length || m?.contextLength || 16384),
       };
@@ -135,17 +155,19 @@ function createOpenAiCompatibleAdapter({
           method: 'GET',
           headers,
           signal: controller.signal,
+          redirect: 'error',
         });
         if (!res.ok) {
-          const text = await res.text().catch(() => '');
           return {
             available: false,
-            error: sanitizeProviderError(`Endpoint returned HTTP ${res.status}: ${text.slice(0, 120)}`),
+            error: inferenceHttpError(label, res.status).message,
             models: [],
           };
         }
         const data = await res.json().catch(() => ({}));
-        const discovered = parseOpenAiModelList(data);
+        const discovered = parseOpenAiModelList(data).filter((model) =>
+          !apiKey || !(String(model.modelId).includes(apiKey) || String(model.displayName).includes(apiKey))
+        );
         return {
           available: true,
           error: null,
@@ -160,7 +182,7 @@ function createOpenAiCompatibleAdapter({
       } catch (err) {
         return {
           available: false,
-          error: err.name === 'AbortError' ? 'Connection timed out' : sanitizeProviderError(err.message),
+          error: providerRequestError(err).message,
           models: [],
         };
       } finally {
@@ -168,7 +190,7 @@ function createOpenAiCompatibleAdapter({
       }
     },
 
-    async chatCompletion({ baseUrl, apiKey, modelId, messages, temperature = 0.4, timeoutMs = 45000 }) {
+    async chatCompletion({ baseUrl, apiKey, modelId, messages, temperature = 0.4, timeoutMs = 45000, maxTokens }) {
       const targetUrl = baseUrl || defaultBaseUrl;
       const ssrf = await resolveAndValidateEndpoint(targetUrl, {
         allowLocal: process.env.NODE_ENV !== 'production',
@@ -192,19 +214,20 @@ function createOpenAiCompatibleAdapter({
             messages,
             temperature,
             stream: false,
+            ...(maxTokens ? { max_tokens: maxTokens } : {}),
           }),
           signal: controller.signal,
+          redirect: 'error',
         });
         if (!res.ok) {
-          const text = await res.text().catch(() => '');
-          throw new Error(sanitizeProviderError(`${label} HTTP ${res.status}: ${text.slice(0, 160)}`));
+          throw inferenceHttpError(label, res.status);
         }
-        const data = await res.json();
-        const content = data.choices?.[0]?.message?.content || '';
-        if (!content.trim()) throw new Error(`${label} returned an empty response.`);
+        const data = await res.json().catch(() => ({}));
+        const content = data?.choices?.[0]?.message?.content;
+        if (typeof content !== 'string' || !content.trim()) throw new Error(`${label} returned an empty response.`);
         return {
           content: content.trim(),
-          modelUsed: data.model || modelId || defaultModel,
+          modelUsed: typeof data.model === 'string' ? data.model : modelId || defaultModel,
           promptTokens: Number(data.usage?.prompt_tokens || 0),
           completionTokens: Number(data.usage?.completion_tokens || 0),
         };
@@ -239,10 +262,10 @@ function createOpenAiCompatibleAdapter({
             stream: true,
           }),
           signal: controller.signal,
+          redirect: 'error',
         });
         if (!res.ok) {
-          const text = await res.text().catch(() => '');
-          throw new Error(sanitizeProviderError(`${label} HTTP ${res.status}: ${text.slice(0, 160)}`));
+          throw inferenceHttpError(label, res.status);
         }
 
         let fullText = '';
@@ -254,7 +277,7 @@ function createOpenAiCompatibleAdapter({
           if (!payload || payload === '[DONE]') return;
           try {
             const parsed = JSON.parse(payload);
-            if (parsed.model) resolvedModel = parsed.model;
+            if (typeof parsed.model === 'string') resolvedModel = parsed.model;
             const delta = parsed.choices?.[0]?.delta?.content || '';
             if (delta) {
               fullText += delta;
@@ -306,13 +329,14 @@ const ollamaAdapter = {
           ...(apiKey ? { Authorization: `Bearer ${String(apiKey).trim()}` } : {}),
         },
         signal: controller.signal,
+        redirect: 'error',
       });
       if (!res.ok) {
         return { available: false, error: `Ollama returned HTTP ${res.status}`, models: [] };
       }
       const data = await res.json().catch(() => ({}));
       const discovered = Array.isArray(data.models)
-        ? data.models.map((m) => ({
+        ? data.models.filter((m) => typeof m?.name === 'string' && m.name.length <= 180).map((m) => ({
             modelId: m.name,
             displayName: m.name,
             capabilities: inferModelCapabilities(m.name),
@@ -323,7 +347,7 @@ const ollamaAdapter = {
     } catch (err) {
       return {
         available: false,
-        error: err.name === 'AbortError' ? 'Connection timed out' : sanitizeProviderError(err.message),
+        error: providerRequestError(err).message,
         models: [],
       };
     } finally {
@@ -331,7 +355,7 @@ const ollamaAdapter = {
     }
   },
 
-  async chatCompletion({ baseUrl, apiKey, modelId, messages, temperature = 0.4, timeoutMs = 45000 }) {
+  async chatCompletion({ baseUrl, apiKey, modelId, messages, temperature = 0.4, timeoutMs = 45000, maxTokens }) {
     const ssrf = await resolveAndValidateEndpoint(baseUrl || this.defaultBaseUrl, {
       allowLocal: process.env.NODE_ENV !== 'production',
     });
@@ -350,17 +374,17 @@ const ollamaAdapter = {
           model: modelId || this.defaultModel,
           messages,
           stream: false,
-          options: { temperature },
+          options: { temperature, ...(maxTokens ? { num_predict: maxTokens } : {}) },
         }),
         signal: controller.signal,
+        redirect: 'error',
       });
       if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(sanitizeProviderError(`Ollama HTTP ${res.status}: ${text.slice(0, 160)}`));
+        throw inferenceHttpError('Ollama', res.status);
       }
-      const data = await res.json();
-      const content = data.message?.content || data.response || '';
-      if (!content.trim()) throw new Error('Ollama returned an empty response.');
+      const data = await res.json().catch(() => ({}));
+      const content = data?.message?.content || data?.response;
+      if (typeof content !== 'string' || !content.trim()) throw new Error('Ollama returned an empty response.');
       return {
         content: content.trim(),
         modelUsed: modelId || this.defaultModel,
@@ -394,10 +418,10 @@ const ollamaAdapter = {
           options: { temperature },
         }),
         signal: controller.signal,
+        redirect: 'error',
       });
       if (!res.ok) {
-        const text = await res.text().catch(() => '');
-        throw new Error(sanitizeProviderError(`Ollama HTTP ${res.status}: ${text.slice(0, 160)}`));
+        throw inferenceHttpError('Ollama', res.status);
       }
       let fullText = '';
       await readSseStream(res, (line) => {
@@ -427,7 +451,7 @@ export const PROVIDER_ADAPTERS = {
     label: 'NVIDIA NIM',
     defaultBaseUrl: 'https://integrate.api.nvidia.com/v1',
     defaultModel: 'nvidia/nemotron-3-ultra-550b-a55b',
-    requiresApiKey: false, // Can use user BYOK key or optional backend NVIDIA_API_KEY
+    requiresApiKey: true,
     curatedModels: [],
   }),
   ollama: ollamaAdapter,
@@ -469,11 +493,8 @@ export function getProviderAdapter(providerType, baseUrl = '') {
   return PROVIDER_ADAPTERS[providerType] || PROVIDER_ADAPTERS.custom;
 }
 
-const CATALOG_PROVIDER_IDS = new Set(['nvidia-nemotron', 'ollama', 'lmstudio']);
-
 export function getSupportedProvidersCatalog() {
   return Object.values(PROVIDER_ADAPTERS)
-    .filter((a) => CATALOG_PROVIDER_IDS.has(a.id))
     .map((a) => ({
       id: a.id,
       label: a.label,

@@ -198,7 +198,10 @@ router.get('/readiness', protect, async (req, res) => {
       data: {
         ...status,
         recentUsage,
-        connectionHistory,
+        connectionHistory: connectionHistory.map((event) => {
+          const { detail, ...publicEvent } = event.toJSON();
+          return publicEvent;
+        }),
       },
     });
   } catch (error) {

@@ -94,7 +94,10 @@ test('AI providers routes validate inputs, mask API keys, and report accurate co
     if (mockFetchMode === 'fail') {
       return new Response(JSON.stringify({ error: 'Unauthorized' }), { status: 401 });
     }
-    return new Response(JSON.stringify({ data: [{ id: 'gpt-4o-mini' }] }), {
+    return new Response(JSON.stringify(urlStr.endsWith('/models')
+      ? { data: [{ id: 'gpt-4o-mini' }] }
+      : { choices: [{ message: { content: 'OK' } }] }
+    ), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });
@@ -182,6 +185,7 @@ test('AI providers routes validate inputs, mask API keys, and report accurate co
   assert.equal(okBody.data.provider.hasApiKey, true);
   assert.ok(!JSON.stringify(okBody).includes('sk-test-secret-1234567890'));
   assert.equal(okBody.data.provider.encryptedApiKey, undefined);
+  assert.equal(okBody.data.provider.maskedApiKey, '••••••••');
 
   // 3. Failed probe -> status='disconnected' (never falsely claimed connected)
   mockFetchMode = 'fail';

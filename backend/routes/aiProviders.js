@@ -10,9 +10,11 @@ import {
   testProviderConnection,
   inferModelCapabilities,
   isLocalOrPrivateUrl,
+  providerRequiresKey,
+  recordProviderInference,
+  resolveUserProvider,
   TASK_KEYS,
 } from '../services/aiProviderService.js';
-import { getManagedCloudStatus } from '../services/aiInitService.js';
 import {
   encryptSecret,
   decryptSecret,
@@ -68,9 +70,8 @@ const REMOVED_CLOUD_PROVIDERS = new Set([
 
 const listProvidersHandler = async (req, res) => {
   try {
-    const [{ settings }, cloudStatus, allProviders, allModels] = await Promise.all([
+    const [{ settings, defaultProvider }, allProviders, allModels] = await Promise.all([
       ensureUserAIDefaults(req.userId),
-      getManagedCloudStatus(),
       AIProvider.find({ userId: req.userId }).sort({ isDefault: -1, createdAt: 1 }),
       AIModel.find({ userId: req.userId }).sort({ createdAt: 1 }),
     ]);
@@ -79,25 +80,30 @@ const listProvidersHandler = async (req, res) => {
     const activeProviderIds = new Set(providers.map((p) => p.id));
     const models = allModels.filter((m) => activeProviderIds.has(m.providerId));
 
-    const combinedModels = [];
-    if (cloudStatus.configured) {
-      combinedModels.push({
-        id: 'managed-cloud-nemotron',
-        modelId: cloudStatus.defaultModel,
-        displayName: `${cloudStatus.providerName} — ${cloudStatus.defaultModel}`,
-        providerType: 'auralis-cloud',
-        isManagedCloud: true,
-        isAvailable: cloudStatus.available,
-      });
-    }
-    combinedModels.push(...models);
+    const selection = await resolveUserProvider(req.userId, settings, defaultProvider);
+    const publicProviders = providers.map(serializeProvider);
+    const cloudProvider = settings.aiMode !== 'local' && publicProviders.find((provider) =>
+      provider.id === selection.provider?.id && !isLocalOrPrivateUrl(provider.baseUrl)
+    );
+    const cloudStatus = {
+      configured: Boolean(cloudProvider?.hasApiKey),
+      available: Boolean(cloudProvider?.verifiedModelId && cloudProvider.verifiedModelId === selection.modelId),
+      providerName: cloudProvider?.name || 'Cloud BYOK',
+      defaultModel: cloudProvider ? selection.modelId : null,
+    };
 
     res.json({
       success: true,
       data: {
-        providers: providers.map(serializeProvider),
-        models: combinedModels,
+        providers: publicProviders,
+        models: models.map((model) => ({
+          ...(typeof model.toJSON === 'function' ? model.toJSON() : model.get()),
+          isAvailable: publicProviders.some((provider) =>
+            provider.id === model.providerId && provider.verifiedModelId === model.modelId
+          ),
+        })),
         cloudStatus,
+        selection: { providerId: selection.provider?.id ?? null, modelId: selection.modelId },
         settings: {
           aiMode: settings.aiMode || 'auto',
           allowCloudForPrivateDocs: Boolean(settings.allowCloudForPrivateDocs),
@@ -124,7 +130,7 @@ router.get('/configurations', protect, listProvidersHandler);
  */
 const probeProviderHandler = async (req, res) => {
   try {
-    const { providerType = 'ollama', provider, baseUrl, apiKey } = req.body || {};
+    const { providerType = 'ollama', provider, baseUrl, apiKey, manualModelId } = req.body || {};
     const resolvedType = provider || providerType;
     if (!VALID_PROVIDER_TYPES.includes(resolvedType)) {
       return res.status(400).json({ success: false, message: 'Invalid provider type.' });
@@ -136,6 +142,7 @@ const probeProviderHandler = async (req, res) => {
       providerType: resolvedType,
       baseUrl: String(baseUrl).trim(),
       apiKey: apiKey ? String(apiKey).trim() : null,
+      modelId: String(manualModelId || '').trim().slice(0, 180) || null,
     });
     res.json({ success: true, data: probe });
   } catch (error) {
@@ -173,10 +180,11 @@ const createProviderHandler = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Base endpoint URL is required.' });
     }
     const adapter = getProviderAdapter(providerType, baseUrl);
-    const cloudStatus = getManagedCloudStatus();
-    const needsUserKey =
-      adapter.requiresApiKey ||
-      (providerType === 'nvidia-nemotron' && !cloudStatus.available);
+    const needsUserKey = providerRequiresKey(providerType, baseUrl);
+    if (!['backend', 'browser-direct'].includes(executionMode) ||
+        (executionMode === 'browser-direct' && (needsUserKey || String(apiKey).trim()))) {
+      return res.status(400).json({ success: false, message: 'API keys require Backend execution mode.' });
+    }
     if (needsUserKey && !String(apiKey || '').trim()) {
       return res.status(400).json({
         success: false,
@@ -203,9 +211,7 @@ const createProviderHandler = async (req, res) => {
       }
     }
 
-    if (shouldBeDefault) {
-      await AIProvider.updateMany({ userId: req.userId }, { isDefault: false });
-    }
+    const requestedModelId = String(manualModelId || '').trim().slice(0, 180);
 
     // Test connection if backend mode
     let probe = { available: false, error: null, models: [] };
@@ -214,9 +220,11 @@ const createProviderHandler = async (req, res) => {
         providerType,
         baseUrl: ssrf.normalizedUrl,
         apiKey: apiKey ? String(apiKey).trim() : null,
+        modelId: requestedModelId || null,
       });
     }
 
+    shouldBeDefault = shouldBeDefault && (executionMode === 'browser-direct' || probe.available);
     const created = await AIProvider.create({
       userId: req.userId,
       name: String(name).trim(),
@@ -226,16 +234,17 @@ const createProviderHandler = async (req, res) => {
       executionMode: executionMode === 'browser-direct' ? 'browser-direct' : 'backend',
       isDefault: shouldBeDefault,
       status: executionMode === 'browser-direct' ? 'unknown' : probe.available ? 'connected' : 'disconnected',
+      verifiedModelId: probe.verifiedModelId || null,
       lastCheckedAt: executionMode === 'backend' ? new Date() : null,
       lastError: probe.error ? String(probe.error).slice(0, 490) : null,
     });
 
     const modelsToSave = [...(probe.models || [])];
-    if (manualModelId && !modelsToSave.some((m) => m.modelId === manualModelId.trim())) {
+    if (requestedModelId && !modelsToSave.some((m) => m.modelId === requestedModelId)) {
       modelsToSave.unshift({
-        modelId: manualModelId.trim(),
-        displayName: manualModelId.trim(),
-        capabilities: inferModelCapabilities(manualModelId.trim()),
+        modelId: requestedModelId,
+        displayName: requestedModelId,
+        capabilities: inferModelCapabilities(requestedModelId),
         contextLength: 16384,
       });
     }
@@ -249,13 +258,14 @@ const createProviderHandler = async (req, res) => {
         displayName: m.displayName,
         capabilities: m.capabilities,
         contextLength: m.contextLength || 8192,
-        isAvailable: true,
+        isAvailable: m.modelId === probe.verifiedModelId,
       });
       savedModels.push(modelRow);
     }
 
     if (created.isDefault) {
-      const preferredModel = manualModelId?.trim() || savedModels[0]?.modelId || adapter.defaultModel;
+      await AIProvider.updateMany({ userId: req.userId, id: { $ne: created.id } }, { isDefault: false });
+      const preferredModel = requestedModelId || probe.verifiedModelId || savedModels[0]?.modelId || adapter.defaultModel;
       await syncDefaultTaskRouting(req.userId, created.id, preferredModel);
     }
 
@@ -276,7 +286,6 @@ const createProviderHandler = async (req, res) => {
       },
     });
   } catch (error) {
-    console.error('[ai-providers] Create error:', error?.message || error);
     res.status(500).json({ success: false, message: 'Unable to save AI provider configuration.' });
   }
 };
@@ -334,6 +343,15 @@ const updateProviderHandler = async (req, res) => {
       provider.name = String(name).trim();
     }
 
+    if (provider.encryptedApiKey && ssrf.normalizedUrl !== provider.baseUrl.replace(/\/+$/, '') &&
+        !clearApiKey && !String(apiKey || '').trim()) {
+      return res.status(400).json({ success: false, message: 'Re-enter your API key when changing the provider endpoint.' });
+    }
+    if (nextExecMode === 'browser-direct' &&
+        (providerRequiresKey(nextType, ssrf.normalizedUrl) || String(apiKey || '').trim() ||
+          (provider.encryptedApiKey && !clearApiKey))) {
+      return res.status(400).json({ success: false, message: 'API keys require Backend execution mode.' });
+    }
     provider.providerType = nextType;
     provider.baseUrl = ssrf.normalizedUrl;
     provider.executionMode = nextExecMode;
@@ -344,20 +362,19 @@ const updateProviderHandler = async (req, res) => {
       provider.encryptedApiKey = encryptSecret(String(apiKey).trim());
     }
 
-    if (typeof isDefault === 'boolean') {
-      if (isDefault) {
-        await AIProvider.updateMany({ userId: req.userId }, { isDefault: false });
-      }
-      provider.isDefault = isDefault;
-    }
-
     const effectiveKey = provider.encryptedApiKey ? decryptSecret(provider.encryptedApiKey) : null;
+    const requestedModelId = String(manualModelId || '').trim().slice(0, 180);
+    const savedModels = await AIModel.find({ userId: req.userId, providerId: provider.id }).sort({ createdAt: 1 });
+    const settings = await UserAISetting.findOne({ userId: req.userId });
+    const assistantRoute = settings?.taskRouting?.generalAssistant;
+    const routedModel = Number(assistantRoute?.providerId) === Number(provider.id) ? assistantRoute.modelId : null;
     let probe = { available: false, error: null, models: [] };
     if (nextExecMode === 'backend') {
       probe = await testProviderConnection({
         providerType: nextType,
         baseUrl: ssrf.normalizedUrl,
         apiKey: effectiveKey,
+        modelId: requestedModelId || routedModel || provider.verifiedModelId || savedModels[0]?.modelId,
       });
       provider.status = probe.available ? 'connected' : 'disconnected';
       provider.lastCheckedAt = new Date();
@@ -367,12 +384,15 @@ const updateProviderHandler = async (req, res) => {
       provider.lastError = null;
     }
 
+    const promoteToDefault = isDefault === true && !provider.isDefault &&
+      (probe.available || nextExecMode === 'browser-direct');
+    if (promoteToDefault || isDefault === false) provider.isDefault = promoteToDefault;
+    provider.verifiedModelId = probe.verifiedModelId || null;
     await provider.save();
 
-    if (manualModelId && String(manualModelId).trim()) {
-      const cleanModelId = String(manualModelId).trim();
-      const existingModels = await AIModel.find({ userId: req.userId, providerId: provider.id });
-      if (!existingModels.some((m) => m.modelId === cleanModelId)) {
+    if (requestedModelId) {
+      const cleanModelId = requestedModelId;
+      if (!savedModels.some((m) => m.modelId === cleanModelId)) {
         await AIModel.create({
           userId: req.userId,
           providerId: provider.id,
@@ -380,11 +400,22 @@ const updateProviderHandler = async (req, res) => {
           displayName: cleanModelId,
           capabilities: inferModelCapabilities(cleanModelId),
           contextLength: 16384,
-          isAvailable: true,
+          isAvailable: cleanModelId === probe.verifiedModelId,
         });
       }
     }
 
+    if (promoteToDefault) {
+      await AIProvider.updateMany({ userId: req.userId, id: { $ne: provider.id } }, { isDefault: false });
+      const preferredModel = probe.verifiedModelId || requestedModelId || savedModels[0]?.modelId;
+      await syncDefaultTaskRouting(req.userId, provider.id, preferredModel);
+    } else if (routedModel && requestedModelId && probe.available && requestedModelId !== routedModel) {
+      settings.taskRouting = {
+        ...settings.taskRouting,
+        generalAssistant: { providerId: provider.id, modelId: requestedModelId },
+      };
+      await settings.save();
+    }
     const models = await AIModel.find({ userId: req.userId, providerId: provider.id });
     res.json({
       success: true,
@@ -405,7 +436,7 @@ const updateProviderHandler = async (req, res) => {
   }
 };
 
-router.put('/:id', protect, updateProviderHandler);
+router.put('/:id(\\d+)', protect, updateProviderHandler);
 router.put('/configurations/:id', protect, updateProviderHandler);
 
 /**
@@ -420,31 +451,31 @@ router.post('/:id/test', protect, providerTestLimiter, async (req, res) => {
       return res.status(404).json({ success: false, message: 'AI provider not found.' });
     }
 
+    if (provider.executionMode === 'browser-direct') {
+      return res.status(400).json({ success: false, message: 'Browser-Direct providers cannot be tested by the backend.' });
+    }
     const apiKey = provider.encryptedApiKey ? decryptSecret(provider.encryptedApiKey) : null;
+    const { settings } = await ensureUserAIDefaults(req.userId);
+    const savedModels = await AIModel.find({ userId: req.userId, providerId: provider.id }).sort({ createdAt: 1 });
+    const route = settings.taskRouting?.generalAssistant;
+    const modelId = String(req.body?.manualModelId || '').trim().slice(0, 180) || (Number(route?.providerId) === Number(provider.id) ? route.modelId : null)
+      || provider.verifiedModelId || savedModels[0]?.modelId;
     const probe = await testProviderConnection({
-      providerType: provider.providerType,
-      baseUrl: provider.baseUrl,
-      apiKey,
+      providerType: provider.providerType, baseUrl: provider.baseUrl, apiKey, modelId,
     });
 
-    provider.status = probe.available ? 'connected' : 'error';
-    provider.lastCheckedAt = new Date();
-    provider.lastError = probe.error || null;
-    await provider.save();
-
-    if (probe.available && probe.models.length > 0) {
-      await AIModel.destroy({ userId: req.userId, providerId: provider.id });
-      for (const m of probe.models.slice(0, 30)) {
-        await AIModel.create({
-          userId: req.userId,
-          providerId: provider.id,
-          modelId: m.modelId,
-          displayName: m.displayName,
-          capabilities: m.capabilities,
-          contextLength: m.contextLength || 8192,
-          isAvailable: true,
-        });
-      }
+    await recordProviderInference(provider, probe.verifiedModelId, probe.error);
+    const refreshedProvider = await AIProvider.findOne({ id: provider.id, userId: req.userId });
+    if (!refreshedProvider) {
+      return res.status(404).json({ success: false, message: 'AI provider not found.' });
+    }
+    for (const model of probe.models.slice(0, 30)) {
+      if (savedModels.some((saved) => saved.modelId === model.modelId)) continue;
+      await AIModel.create({
+        userId: req.userId, providerId: provider.id, modelId: model.modelId, displayName: model.displayName,
+        capabilities: model.capabilities, contextLength: model.contextLength || 8192,
+        isAvailable: model.modelId === probe.verifiedModelId,
+      });
     }
 
     const models = await AIModel.find({ userId: req.userId, providerId: provider.id });
@@ -452,13 +483,13 @@ router.post('/:id/test', protect, providerTestLimiter, async (req, res) => {
     res.json({
       success: true,
       data: {
-        provider: serializeProvider(provider),
+        provider: serializeProvider(refreshedProvider),
         models,
         probe,
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: 'Unable to test the saved provider.' });
   }
 });
 
@@ -483,13 +514,13 @@ router.put('/:id/default', protect, async (req, res) => {
         message: 'Localhost/private LAN providers cannot be set as the backend default in production. Use Browser-Direct mode or a public HTTPS endpoint.',
       });
     }
-    await AIProvider.updateMany({ userId: req.userId }, { isDefault: false });
+    await AIProvider.updateMany({ userId: req.userId, id: { $ne: provider.id } }, { isDefault: false });
     provider.isDefault = true;
     await provider.save();
 
     const providerModels = await AIModel.find({ userId: req.userId, providerId: provider.id }).sort({ createdAt: 1 });
     const adapter = getProviderAdapter(provider.providerType, provider.baseUrl);
-    await syncDefaultTaskRouting(req.userId, provider.id, providerModels[0]?.modelId || adapter.defaultModel);
+    await syncDefaultTaskRouting(req.userId, provider.id, provider.verifiedModelId || providerModels[0]?.modelId || adapter.defaultModel);
 
     res.json({
       success: true,
@@ -577,7 +608,7 @@ router.put('/default', protect, async (req, res) => {
         message: 'Localhost/private LAN providers cannot be set as the backend default in production. Use Browser-Direct mode or a public HTTPS endpoint.',
       });
     }
-    await AIProvider.updateMany({ userId: req.userId }, { isDefault: false });
+    await AIProvider.updateMany({ userId: req.userId, id: { $ne: provider.id } }, { isDefault: false });
     provider.isDefault = true;
     await provider.save();
 
@@ -586,7 +617,7 @@ router.put('/default', protect, async (req, res) => {
     await syncDefaultTaskRouting(
       req.userId,
       provider.id,
-      req.body?.modelId || providerModels[0]?.modelId || adapter.defaultModel
+      req.body?.modelId || provider.verifiedModelId || providerModels[0]?.modelId || adapter.defaultModel
     );
 
     res.json({

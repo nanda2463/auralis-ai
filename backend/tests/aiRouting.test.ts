@@ -2,7 +2,6 @@ import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 import express from 'express';
 import jwt from 'jsonwebtoken';
-import { getCloudConfig } from '../services/aiInitService.js';
 import {
   ensureUserAIDefaults,
   serializeProvider,
@@ -13,7 +12,7 @@ import aiProviderRoutes from '../routes/aiProviders.js';
 import { sequelize } from '../src/db/connection.js';
 import { UserRecord } from '../src/db/schema.js';
 
-test('NVIDIA Cloud defaults, stale local provider demotion, provider switching, and production local rejection', async (t) => {
+test('Stale local defaults are preserved and the environment key is never used', async (t) => {
   const origEnv = {
     NODE_ENV: process.env.NODE_ENV,
     NVIDIA_API_KEY: process.env.NVIDIA_API_KEY,
@@ -42,11 +41,6 @@ test('NVIDIA Cloud defaults, stale local provider demotion, provider switching, 
     }
   });
 
-  // 1. Default cloud config matches NVIDIA Nemotron requirements
-  const cfg = getCloudConfig();
-  assert.equal(cfg.apiUrl, 'https://integrate.api.nvidia.com/v1');
-  assert.equal(cfg.defaultModel, 'nvidia/nemotron-3-ultra-550b-a55b');
-
   // 2. serializeProvider marks localhost backend provider as disconnected in production
   const serializedLocal = serializeProvider({
     id: 1,
@@ -60,7 +54,7 @@ test('NVIDIA Cloud defaults, stale local provider demotion, provider switching, 
   assert.equal(serializedLocal.status, 'disconnected');
   assert.match(String(serializedLocal.lastError), /unavailable from the deployed backend/i);
 
-  // 3. Stale local default provider is demoted and taskRouting is re-pointed to NVIDIA Cloud
+  // Legacy local records and routing are preserved.
   const byTable = (tableName: string) =>
     Object.values(sequelize.models).find((m) => m.tableName === tableName)!;
   const AIProviderRecord = byTable('ai_providers');
@@ -139,19 +133,15 @@ test('NVIDIA Cloud defaults, stale local provider demotion, provider switching, 
   }));
 
   const ensured = await ensureUserAIDefaults(1);
-  assert.equal(ensured.defaultProvider.baseUrl, 'https://integrate.api.nvidia.com/v1');
-  assert.equal(ensured.defaultProvider.isDefault, true);
-  assert.equal(providers[0].isDefault, false);
+  assert.equal(ensured.defaultProvider.id, 10);
+  assert.equal(providers.length, 1);
+  assert.equal(providers[0].isDefault, true);
   assert.equal(
-    (userSettings.taskRouting as Record<string, { providerId: number; modelId: string }>).generalAssistant.providerId,
-    ensured.defaultProvider.id
-  );
-  assert.equal(
-    (userSettings.taskRouting as Record<string, { providerId: number; modelId: string }>).generalAssistant.modelId,
-    'nvidia/nemotron-3-ultra-550b-a55b'
+    (userSettings.taskRouting as Record<string, { providerId: number }>).generalAssistant.providerId,
+    10
   );
 
-  // 4. testProviderConnection for nvidia-nemotron cloud hits /models (not /api/tags)
+  // A missing user key blocks both discovery and inference.
   let probedUrl = '';
   globalThis.fetch = (async (input: RequestInfo | URL) => {
     probedUrl = typeof input === 'string' ? input : input.toString();
@@ -165,8 +155,8 @@ test('NVIDIA Cloud defaults, stale local provider demotion, provider switching, 
     providerType: 'nvidia-nemotron',
     baseUrl: 'https://integrate.api.nvidia.com/v1',
   });
-  assert.equal(probe.available, true);
-  assert.equal(probedUrl, 'https://integrate.api.nvidia.com/v1/models');
+  assert.equal(probe.available, false);
+  assert.equal(probedUrl, '');
 
   // 5. Local mode pointing to localhost in production fails cleanly with clear message
   const savedKey = process.env.NVIDIA_API_KEY;

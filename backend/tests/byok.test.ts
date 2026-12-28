@@ -8,7 +8,7 @@ import { getLlmStatus } from '../services/llmService.js';
 import { sequelize } from '../src/db/connection.js';
 import { UserRecord } from '../src/db/schema.js';
 
-test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user isolation', async (t) => {
+test('BYOK ignores global credentials and enforces multi-user isolation', async (t) => {
   const origEnv = {
     NODE_ENV: process.env.NODE_ENV,
     NVIDIA_API_KEY: process.env.NVIDIA_API_KEY,
@@ -18,9 +18,9 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
   };
   const origFetch = globalThis.fetch;
 
-  // Ensure NO global NVIDIA/Cloud API key is set
-  delete process.env.NVIDIA_API_KEY;
-  delete process.env.AURALIS_CLOUD_API_KEY;
+  // Legacy global keys must remain unused, even when deployed.
+  process.env.NVIDIA_API_KEY = 'unused-nvidia-environment-test-key';
+  process.env.AURALIS_CLOUD_API_KEY = 'unused-managed-environment-test-key';
   process.env.NODE_ENV = 'production';
   process.env.AI_CREDENTIAL_SECRET = 'dedicated-byok-aes-secret-32-chars-min';
   process.env.JWT_SECRET = 'separate-jwt-signing-secret-32-chars-min';
@@ -66,8 +66,12 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
 
   mock.method(AIProviderRecord, 'update', async (data: Record<string, unknown>, opts: { where?: { userId?: number } }) => {
     const uid = Number(opts?.where?.userId);
+    const id = opts?.where && Reflect.get(opts.where, 'id');
     for (const p of providers) {
-      if (!uid || Number(p.userId) === uid) Object.assign(p, data);
+      if (uid && Number(p.userId) !== uid) continue;
+      if (typeof id === 'number' && p.id !== id) continue;
+      if (id && typeof id === 'object' && Object.getOwnPropertySymbols(id).some((op) => p.id === id[op])) continue;
+      Object.assign(p, data);
     }
     return [1];
   });
@@ -395,4 +399,5 @@ test('BYOK works without global NVIDIA_API_KEY and enforces strict multi-user is
   assert.equal(u3Prov.status, 'error');
   const statusAfter401 = await getLlmStatus(303);
   assert.equal(statusAfter401.activeSource, 'none');
+  assert.ok(capturedAuthHeaders.every(({ auth }) => !auth.includes('environment-test-key')));
 });

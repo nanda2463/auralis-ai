@@ -220,7 +220,7 @@ const NeuralShell = ({ children }) => {
         {/* Main Workspace Column */}
         <div className="flex-1 flex flex-col min-w-0 lg:pl-56 xl:pl-60">
           {/* Top Command & Telemetry Header */}
-          <header className="auralis-topbar sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-3 bg-slate-950/35 backdrop-blur-xl border-b border-white/[0.07]">
+          <header className="auralis-topbar sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-3 bg-[color:var(--ui-chrome)] backdrop-blur-md border-b border-[color:var(--ui-border)]">
             <div className="flex items-center gap-3 flex-1 max-w-xl">
               <button
                 onClick={() => setMobileOpen(true)}
@@ -321,7 +321,7 @@ const NeuralShell = ({ children }) => {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              className="fixed inset-0 z-50 bg-slate-950/75 backdrop-blur-md flex items-start justify-center pt-24 px-4"
+              className="auralis-dialog-scrim fixed inset-0 z-50 flex items-start justify-center pt-24 px-4"
               onClick={() => setCmdOpen(false)}
             >
               <motion.div
@@ -329,7 +329,7 @@ const NeuralShell = ({ children }) => {
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -12, scale: 0.98 }}
                 onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-lg rounded-2xl bg-slate-900/95 border border-white/15 shadow-2xl overflow-hidden"
+                className="auralis-dialog w-full max-w-lg overflow-hidden"
               >
                 <div className="flex items-center px-4 py-3 border-b border-white/10">
                   <Search className="w-4 h-4 text-slate-400 mr-3" />
@@ -339,10 +339,12 @@ const NeuralShell = ({ children }) => {
                     value={cmdQuery}
                     onChange={(e) => setCmdQuery(e.target.value)}
                     placeholder="Jump to workspace module..."
+                    aria-label="Search workspace modules"
                     className="w-full bg-transparent text-sm text-white placeholder-slate-400 focus:outline-none"
                   />
                   <button
                     onClick={() => setCmdOpen(false)}
+                    aria-label="Close workspace search"
                     className="text-[10px] px-2 py-0.5 rounded bg-white/10 text-slate-300"
                   >
                     ESC

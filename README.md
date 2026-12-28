@@ -85,10 +85,10 @@ flowchart LR
 
 Auralis AI separates **Cloud AI** from **Local AI** and routes all AI features (`chat`, `study`, `study-chat`, `study-plans`, `reflections`, `mood`) through `backend/services/aiProviderService.js`:
 
-1. **NVIDIA NIM (Cloud BYOK & Optional Server Key):**
+1. **NVIDIA NIM (Cloud BYOK):**
    - Users add their own NVIDIA API key in **AI Model Manager** (`/ai-models`).
-   - Keys are validated against `https://integrate.api.nvidia.com/v1/models`, encrypted with `AES-256-GCM` using `AI_CREDENTIAL_SECRET` on the backend, and never returned in plaintext to the browser.
-   - An optional server-level `NVIDIA_API_KEY` or `AURALIS_CLOUD_API_KEY` can be configured, but is **not required** when a user has configured their own key.
+   - Keys are encrypted with `AES-256-GCM` using `AI_CREDENTIAL_SECRET` on the backend. Model discovery uses `/v1/models`, and a successful chat completion verifies the selected model.
+   - Each user supplies a provider API key in AI Model Manager. The backend encrypts it, validates the selected model with a chat completion, and uses the saved key for that user’s requests.
 2. **Local AI (Ollama / LM Studio):**
    - Preserved separately for local development (`http://127.0.0.1:11434` / `http://127.0.0.1:1234`).
    - Deployed cloud backends (e.g. Render) never route to `localhost` or private LAN IPs; Browser-Direct mode or a public HTTPS tunnel is required for remote access.
@@ -215,8 +215,7 @@ All variables below are documented from `backend/.env.example` and `frontend/.en
 | `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD` | MySQL / TiDB connection parameters (`4000` for TiDB Cloud, `3306` local) | `127.0.0.1` / `3306` / `auralis_ai` |
 | `DB_SSL`, `DB_SSL_CA`, `DB_SSL_REJECT_UNAUTHORIZED` | TLS settings (`DB_SSL=true` required for TiDB Cloud) | `false` (local), `true` (TiDB Cloud) |
 | `DB_AUTO_SYNC`, `DB_SYNC_ALTER` | Keep `false` in production; use `npm run db:migrate` | `false` |
-| `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, `NVIDIA_MODEL` | Optional server-side NVIDIA NIM defaults (not required for user BYOK) | `https://integrate.api.nvidia.com/v1` |
-| `AURALIS_CLOUD_*` | Optional managed cloud overrides (`API_URL`, `API_KEY`, `MODEL`, `FALLBACK_MODEL`, `DAILY_LIMIT`, timeouts) | `nvidia/nemotron-mini-4b-instruct` |
+| `AURALIS_CLOUD_DAILY_LIMIT` | Default daily cloud usage allowance displayed for each user | `100` |
 | `OLLAMA_BASE_URL`, `OLLAMA_MODEL` | Default local Ollama endpoint & model | `http://127.0.0.1:11434` / `nemotron-mini:4b` |
 | `EMAIL_PROVIDER` | OTP delivery provider: `gmail-api`, `gmail` (SMTP), or `resend` | `gmail-api` |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN` | OAuth2 credentials when `EMAIL_PROVIDER=gmail-api` | *(user-supplied)* |
@@ -283,17 +282,14 @@ Configured in `wrangler.jsonc`:
 - **Pre-deploy Hook:** `wrangler.jsonc` runs `node -e "require('fs').rmSync('frontend/dist/_redirects', { force: true })"` so Cloudflare Workers Static Assets uses `"not_found_handling": "single-page-application"` cleanly while preserving `frontend/public/_redirects` for Netlify compatibility.
 
 ### 2. Backend — Render
-Configured in `render.yaml`:
-- **Root Directory:** `backend`
-- **Build Command:** `npm install && npm run build`
-- **Pre-Deploy Command:** `npm run db:migrate`
-- **Start Command:** `node dist/src/server.js`
-- **Health Check Path:** `/api/health`
-- **Required Production Env:** `NODE_ENV=production`, `CORS_ORIGIN` (explicit comma-separated frontend origins), `JWT_SECRET`, `AI_CREDENTIAL_SECRET`, `OTP_SECRET`, TiDB Cloud `DB_*` credentials, and email provider credentials (`EMAIL_PROVIDER=gmail-api` or `resend`, since Render Free blocks outbound SMTP port 587).
+The existing `auralisai` service tracks `main` and runs from `backend/`. Its build command is `npm install --include=dev && npm run build`, and its start command is `npm start`. The Free service has no pre-deploy command. Use `/api/health` for the HTTP release check and follow the [database migration runbook](backend/PRODUCTION_DB_MIGRATION.md) before merging the BYOK release.
+
+Production requires `NODE_ENV=production`, an explicit `CORS_ORIGIN` allowlist, `JWT_SECRET`, `AI_CREDENTIAL_SECRET`, and the database connection. Keep the existing email provider credentials for signup and password recovery. `OTP_SECRET` is optional because OTP already uses `JWT_SECRET` when it is unset.
 
 ### 3. Database — TiDB Cloud Starter
-- MySQL-compatible serverless SQL over **port `4000`** with **`DB_SSL=true`** and `DB_SSL_REJECT_UNAUTHORIZED=true`.
+- MySQL-compatible serverless SQL over **port `4000`** with **`DB_SSL=true`**. The backend verifies the TLS certificate in production.
 - Keep `DB_AUTO_SYNC=false` and `DB_SYNC_ALTER=false`; apply schema changes via `npm run db:migrate`.
+- For the BYOK release, run `npm run db:migrate --prefix backend -- --byok-only` from the repository root after building the backend and before merging into the auto-deployed production branch. Existing configurations retain their keys and establish readiness by testing the provider or completing an inference.
 
 ---
 

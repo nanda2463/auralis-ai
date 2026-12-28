@@ -9,6 +9,30 @@
     --font-heading: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'Fira Code', monospace;
+    --ui-page: #070b1b;
+    --ui-text: #f8fafc;
+    --ui-muted: #adb8d1;
+    --ui-accent: #b6b2ff;
+    --ui-accent-tint: rgba(111, 91, 237, 0.14);
+    --ui-accent-border: rgba(165, 151, 255, 0.33);
+    --ui-focus: #a5b4fc;
+    --ui-glow: rgba(98, 79, 223, 0.19);
+    --ui-chrome: rgba(10, 15, 33, 0.87);
+    --ui-panel: rgba(15, 23, 42, 0.76);
+    --ui-card: rgba(15, 23, 42, 0.68);
+    --ui-dialog: rgba(15, 23, 42, 0.97);
+    --ui-secondary: rgba(15, 23, 42, 0.8);
+    --ui-secondary-hover: rgba(30, 41, 59, 0.9);
+    --ui-input: rgba(2, 6, 23, 0.75);
+    --ui-border: rgba(189, 201, 255, 0.15);
+    --ui-radius-control: 0.75rem;
+    --ui-radius-panel: 1.25rem;
+    --ui-shadow-panel: 0 20px 48px -16px rgba(0, 0, 0, 0.64), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    --ui-action-gradient: linear-gradient(105deg, #4f46d4, #683ed1 56%, #7838bd);
+    --ui-heading-gradient: linear-gradient(105deg, #c5b9ff, #a7baff 63%, #88dfef);
+    --ui-motion: 180ms ease;
+    --ui-enter: 380ms cubic-bezier(0.2, 0.75, 0.25, 1);
+    --ui-frost: 14px;
   }
 
   * {
@@ -54,15 +78,14 @@
 @layer components {
   /* Tactile Frosted Glass Surface */
   .card {
-    background: rgba(15, 23, 42, 0.68);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    background-color: var(--ui-card);
+    backdrop-filter: blur(var(--ui-frost));
+    border: 1px solid var(--ui-border);
     box-shadow:
       0 12px 32px -12px rgba(0, 0, 0, 0.55),
       inset 0 1px 0 rgba(255, 255, 255, 0.12);
     border-radius: 1.125rem;
-    transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    transition: transform var(--ui-motion), border-color var(--ui-motion), box-shadow var(--ui-motion);
   }
 
   .card:hover {
@@ -73,36 +96,69 @@
       inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
 
-  .glass-panel {
-    background: rgba(15, 23, 42, 0.76);
-    backdrop-filter: blur(24px);
-    -webkit-backdrop-filter: blur(24px);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: 1.25rem;
-    box-shadow:
-      0 20px 48px -16px rgba(0, 0, 0, 0.70),
-      inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  .glass-panel, .aurora-panel, .auralis-dialog {
+    background-color: var(--ui-panel);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-panel);
+    box-shadow: var(--ui-shadow-panel);
+  }
+
+  .glass-panel, .aurora-panel {
+    backdrop-filter: blur(var(--ui-frost));
+  }
+
+  .auralis-dialog {
+    background-color: var(--ui-dialog);
+  }
+
+  .auralis-dialog-scrim {
+    background-color: rgba(2, 6, 23, 0.76);
+    backdrop-filter: blur(8px);
   }
 
   .btn-primary {
-    @apply inline-flex items-center justify-center px-5 py-2.5 rounded-xl text-xs font-semibold text-white bg-gradient-to-r from-indigo-500 via-violet-500 to-purple-500 hover:from-indigo-400 hover:via-violet-400 hover:to-purple-400 transition-all duration-200 shadow-lg shadow-indigo-950/50 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-indigo-400/50 cursor-pointer;
+    @apply inline-flex items-center justify-center px-5 py-2.5 text-xs font-semibold text-white shadow-lg shadow-indigo-950/50 active:scale-[0.98] cursor-pointer;
+    border-radius: var(--ui-radius-control);
+    background-image: var(--ui-action-gradient);
+    transition: filter var(--ui-motion), transform var(--ui-motion);
   }
 
+  .btn-primary:hover { filter: brightness(1.08); }
+
   .btn-secondary {
-    @apply inline-flex items-center justify-center px-4 py-2.5 bg-slate-900/80 hover:bg-slate-800/90 rounded-xl text-xs font-semibold text-slate-200 hover:text-white transition-all duration-200 border border-white/10 hover:border-white/20 active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-slate-500/40 cursor-pointer;
+    @apply inline-flex items-center justify-center px-4 py-2.5 text-xs font-semibold active:scale-[0.98] cursor-pointer;
+    border-radius: var(--ui-radius-control);
+    background-color: var(--ui-secondary);
+    border: 1px solid var(--ui-border);
+    color: var(--ui-text);
+    transition: background-color var(--ui-motion), border-color var(--ui-motion), transform var(--ui-motion);
+  }
+
+  .btn-secondary:hover {
+    background-color: var(--ui-secondary-hover);
+    border-color: var(--ui-accent-border);
+  }
+
+  .btn-primary:focus-visible, .btn-secondary:focus-visible, .input-field:focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 2px;
   }
 
   .input-field {
-    @apply w-full px-4 py-2.5 bg-slate-950/75 border border-white/10 rounded-xl text-slate-100 placeholder-slate-500 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/40 focus:border-indigo-400/70 transition-all;
+    @apply w-full px-4 py-2.5 placeholder-slate-500 text-sm;
+    background-color: var(--ui-input);
+    color: var(--ui-text);
+    border: 1px solid var(--ui-border);
+    border-radius: var(--ui-radius-control);
+    transition: border-color var(--ui-motion);
   }
 
-  .aurora-panel {
-    background: rgba(15, 23, 42, 0.72);
-    backdrop-filter: blur(22px);
-    -webkit-backdrop-filter: blur(22px);
-    border: 1px solid rgba(255, 255, 255, 0.10);
-    border-radius: 1.25rem;
-    box-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.65);
+  .input-field:focus {
+    border-color: var(--ui-focus);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card, .btn-primary, .btn-secondary, .input-field { transition: none; }
   }
 
   .badge-pill {
@@ -110,269 +166,211 @@
   }
 }
 
-/* =========================================================
-   LIGHT THEME DESIGN SYSTEM (Warm Ivory + Midnight Navy)
-   ========================================================= */
+.auth-screen {
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 32px 16px;
+  color: var(--ui-text);
+  background: radial-gradient(ellipse 32rem 28rem at 50% 42%, var(--ui-glow), transparent), var(--ui-page);
+}
+
+.auth-card {
+  width: min(100%, 28rem);
+  padding: clamp(19px, 6vw, 32px);
+  animation: auth-enter var(--ui-enter) both;
+}
+
+.auth-brand {
+  display: inline-grid;
+  place-items: center;
+  width: 48px;
+  height: 48px;
+  margin-bottom: 10px;
+  border-radius: var(--ui-radius-control);
+}
+
+.auth-brand:focus-visible {
+  outline: 2px solid var(--ui-focus);
+  outline-offset: 3px;
+}
+
+.auth-description {
+  margin-top: 6px;
+  font-size: .875rem;
+  line-height: 1.5;
+  color: var(--ui-muted);
+}
+
+@keyframes auth-enter {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .auth-card { animation: none; }
+}
+
+/* Shared paper surfaces and ink colors. */
+:root[data-theme="light"], .landing {
+  --ui-page: #F5F1E8;
+  --ui-primary: #30343B;
+  --ui-text: #242424;
+  --ui-muted: #686868;
+  --ui-panel: #FFFEFA;
+  --ui-border: #DDD8CE;
+  --ui-hover: #EAE5DA;
+  --ui-subtle: #EDE8DE;
+  --ui-card: var(--ui-panel);
+  --ui-dialog: var(--ui-panel);
+  --ui-secondary: var(--ui-panel);
+  --ui-secondary-hover: var(--ui-hover);
+  --ui-input: var(--ui-panel);
+  --ui-accent: var(--ui-primary);
+  --ui-accent-tint: var(--ui-subtle);
+  --ui-accent-border: var(--ui-border);
+  --ui-focus: var(--ui-primary);
+  --ui-glow: transparent;
+  --ui-chrome: color-mix(in srgb, var(--ui-panel) 94%, transparent);
+  --ui-action-gradient: linear-gradient(var(--ui-primary), var(--ui-primary));
+  --ui-heading-gradient: linear-gradient(105deg, var(--ui-primary), var(--ui-muted));
+  --ui-shadow-panel: 0 8px 26px -12px rgb(48 52 59 / 14%), 0 1px 2px rgb(48 52 59 / 4%);
+  --ui-error: #94382f;
+  --ui-success: #356047;
+  --ui-warning: #805319;
+}
+
 :root[data-theme="light"] body {
-  background-color: #faf8f5;
-  background-image:
-    radial-gradient(ellipse 80% 50% at 50% -10%, rgba(109, 40, 217, 0.06), transparent 70%),
-    radial-gradient(circle at 88% 20%, rgba(8, 145, 178, 0.05), transparent 45%);
-  color: #0f172a;
+  background: var(--ui-page);
+  color: var(--ui-text);
+  accent-color: var(--ui-primary);
 }
 
-/* Keep environmental artwork vivid & cinematic without milky grey wash-out */
-:root[data-theme="light"] .living-scrim {
-  background: linear-gradient(
-    to bottom,
-    rgba(250, 248, 245, 0.14),
-    rgba(250, 248, 245, 0.08),
-    rgba(245, 242, 236, 0.22)
-  );
+:is(.landing, :root[data-theme="light"]) .btn-primary {
+  color: var(--ui-panel);
+  box-shadow: var(--ui-shadow-panel);
 }
 
-/* Refined off-white sidebar & topbar */
-:root[data-theme="light"] .auralis-sidebar {
-  background-color: rgba(253, 252, 250, 0.95);
-  border-color: #e6e2da;
-  box-shadow: 4px 0 24px -8px rgba(15, 23, 42, 0.07);
+:root[data-theme="light"] .fixed > .living-scrim {
+  background: color-mix(in srgb, var(--ui-page) 98%, transparent);
+  z-index: 1;
 }
 
-:root[data-theme="light"] .auralis-topbar {
-  background-color: rgba(253, 252, 250, 0.88);
-  border-color: #e6e2da;
-  box-shadow: 0 2px 12px -4px rgba(15, 23, 42, 0.05);
+:root[data-theme="light"] :is(.auralis-sidebar, .auralis-topbar) {
+  background: var(--ui-chrome);
+  box-shadow: var(--ui-shadow-panel);
 }
 
-:root[data-theme="light"] .auralis-nav-active {
-  background: rgba(109, 40, 217, 0.09);
-  border-color: rgba(109, 40, 217, 0.26);
-  color: #4c1d95;
-  box-shadow: 0 1px 4px rgba(109, 40, 217, 0.08);
+/* Keep the original overlaid controls legible on photographic scenes. */
+@scope (:root[data-theme="light"]) to (.scenic-dark-card) {
+  :is(.card, .glass-panel, .aurora-panel, .auralis-dialog, [class*="shadow-"]:not([class*="shadow-none"])) {
+    box-shadow: var(--ui-shadow-panel);
+  }
+
+  .border[class*="bg-gradient-to-"]:not(.rounded-full) { background: var(--ui-panel); }
+  .auth-card a:not(.auth-brand) { text-decoration: underline; text-underline-offset: 3px; }
+  .auth-card a:hover { color: var(--ui-text); }
+
+  :is([class^="bg-slate-9"], [class*=" bg-slate-9"], [class*="bg-zinc-9"], [class*="bg-[#0"], .input-field, select, option, textarea) {
+    background-color: var(--ui-panel);
+    color: var(--ui-text);
+  }
+
+  :is([class*="bg-slate-8"], [class*="bg-slate-7"], [class*="bg-zinc-8"], [class^="bg-white/"], [class*=" bg-white/"],
+      [class^="bg-indigo-"], [class*=" bg-indigo-"], [class^="bg-purple-"], [class*=" bg-purple-"], [class^="bg-violet-"], [class*=" bg-violet-"], [class^="bg-sky-"], [class*=" bg-sky-"], [class^="bg-cyan-"], [class*=" bg-cyan-"],
+      [class^="bg-blue-"], [class*=" bg-blue-"], [class^="bg-amber-"], [class*=" bg-amber-"], [class^="bg-emerald-"], [class*=" bg-emerald-"], [class^="bg-rose-"], [class*=" bg-rose-"], [class^="bg-red-"], [class*=" bg-red-"]) {
+    background-color: var(--ui-subtle);
+  }
+
+  :is([class*="border-white"], [class*="border-slate"], [class*="border-zinc"], [class*="border-"][class*="00/"], .card:hover):not(.border-transparent) {
+    border-color: var(--ui-border);
+  }
+
+  :is(.text-white, [class*="text-slate-"], [class*="text-zinc-"], [class*="text-gray-"]) { color: var(--ui-text); }
+  :is([class*="text-slate-4"], [class*="text-slate-5"], [class*="text-zinc-4"], [class*="text-zinc-5"], [class*="text-gray-4"]) { color: var(--ui-muted); }
+  :is([class*="text-purple"], [class*="text-indigo"], [class*="text-violet"], [class*="text-cyan"], [class*="text-blue"], [class*="text-sky"], [class*="text-fuchsia"], [class*="text-pink"]) { color: var(--ui-primary); }
+  :is([class*="text-rose"], [class*="text-red"], [role="alert"]) { color: var(--ui-error); }
+  :is([class*="text-green"], [class*="text-emerald"], [class*="text-teal"]) { color: var(--ui-success); }
+  :is([class*="text-yellow"], [class*="text-amber"], [class*="text-orange"]) { color: var(--ui-warning); }
+
+  :is(input, textarea)::placeholder { color: var(--ui-muted); opacity: 1; }
+  :is(input, textarea, select):focus { border-color: var(--ui-focus); }
+  :is(button, a, input, textarea, select, [tabindex]):focus-visible {
+    outline: 2px solid var(--ui-focus);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 3px var(--ui-panel);
+  }
+
+  :is([class*="hover:bg-"], .btn-secondary):hover { background-color: var(--ui-hover); color: var(--ui-text); }
+  :is([class*="hover:bg-"], .btn-secondary):hover :is(.text-slate-400, .text-zinc-400, .text-slate-500, .text-zinc-500) {
+    color: var(--ui-text);
+  }
+  .auralis-sidebar a:not(.auralis-nav-active):not(:hover) { background: transparent; }
+  .auralis-sidebar .auralis-nav-active.border { background: var(--ui-hover); box-shadow: none; }
+  .auralis-sidebar svg[viewBox="0 0 64 64"], .auth-brand svg { filter: grayscale(1) contrast(1.35); }
+  :is(.btn-primary, button.bg-violet-600, button[class~="bg-violet-600/80"]) svg { color: var(--ui-panel); }
+  :is(.auralis-nav-active, [aria-selected="true"], [aria-current="page"]) {
+    background: var(--ui-hover);
+    color: var(--ui-primary);
+    border-color: var(--ui-border);
+  }
+
+  :is(.auralis-nav-indicator, .h-full[class*="bg-gradient"], .rounded-full[class*="w-1."], .rounded-full.w-2[class*="bg-"]) {
+    background: var(--ui-primary);
+  }
+
+  :is(.btn-primary, .bg-violet-600, .bg-violet-500, .bg-purple-600, .bg-indigo-600, .bg-cyan-600,
+      .bg-emerald-600, .bg-rose-600, [class~="bg-violet-600/80"], [class~="bg-indigo-600/80"]):not(.auralis-nav-active) {
+    background: var(--ui-primary);
+    color: var(--ui-panel);
+    border-color: var(--ui-primary);
+  }
+
+  :is(.btn-primary, button.text-white[class*="-600"]):hover { filter: brightness(1.23); }
+  .fixed.inset-0[class*="bg-slate-950/"] { background: rgb(36 36 36 / 55%); }
+  .fixed.inset-0.overflow-auto { background: var(--ui-page); }
+  .animate-pulse:not(.rounded-full)[class*="bg-"] { background-color: var(--ui-subtle); }
+
+  /* Chart tooltips use inline styles from Recharts. */
+  .recharts-default-tooltip {
+    background: var(--ui-panel) !important;
+    border: 1px solid var(--ui-border) !important;
+    box-shadow: var(--ui-shadow-panel);
+  }
+  .recharts-default-tooltip :is(p, li, span) { color: var(--ui-text) !important; }
+  .recharts-cartesian-axis-tick text { fill: var(--ui-muted); }
+  .recharts-cartesian-grid line { stroke: var(--ui-border); }
 }
 
-:root[data-theme="light"] .auralis-nav-active svg {
-  color: #6d28d9;
+@media (prefers-reduced-motion: reduce) {
+  .animate-living-backdrop, .animate-pulse, .animate-bounce, .animate-ping { animation: none; }
+  :is(button, a, input, select, textarea, .glass-panel) { transition: none; }
 }
 
-:root[data-theme="light"] .auralis-nav-indicator {
-  background: linear-gradient(to bottom, #0891b2, #6d28d9);
+.study-orbit {
+  background: radial-gradient(ellipse, #65584880, #242424bf 64%, transparent 78%);
 }
 
-/* Clean elevated white cards with subtle warm neutral border & depth */
-:root[data-theme="light"] .card,
-:root[data-theme="light"] .glass-panel,
-:root[data-theme="light"] .aurora-panel,
-:root[data-theme="light"] [class*="bg-slate-950"],
-:root[data-theme="light"] [class*="bg-slate-900"],
-:root[data-theme="light"] [class*="bg-slate-800"],
-:root[data-theme="light"] [class*="bg-zinc-950"],
-:root[data-theme="light"] [class*="bg-zinc-900"] {
-  background-color: rgba(255, 255, 255, 0.93);
-  border-color: rgba(15, 23, 42, 0.09);
-  color: #0f172a;
-  box-shadow:
-    0 6px 24px -8px rgba(15, 23, 42, 0.07),
-    0 1px 2px rgba(15, 23, 42, 0.04);
+.study-shortcut {
+  background: rgb(36 36 36 / 86%);
+  border: 1px solid rgb(221 216 206 / 35%);
+  color: #fffefa;
 }
 
-:root[data-theme="light"] .auralis-sidebar [class*="hover:bg-white/"]:hover {
-  background-color: rgba(15, 23, 42, 0.045);
+.study-shortcut:hover, .study-shortcut:focus-visible {
+  background: #f5f1e8;
+  color: #30343b;
 }
 
-:root[data-theme="light"] [class*="bg-indigo-950"],
-:root[data-theme="light"] [class*="bg-purple-950"] {
-  background-color: rgba(238, 242, 255, 0.92);
-  border-color: rgba(79, 70, 229, 0.22);
-  color: #1e1b4b;
-}
-
-:root[data-theme="light"] [class*="bg-cyan-950"] {
-  background-color: rgba(236, 254, 255, 0.92);
-  border-color: rgba(8, 145, 178, 0.24);
-  color: #083344;
-}
-
-:root[data-theme="light"] [class*="bg-rose-950"] {
-  background-color: rgba(255, 241, 242, 0.95);
-  border-color: rgba(225, 29, 72, 0.28);
-  color: #881337;
-}
-
-:root[data-theme="light"] .btn-secondary {
-  background-color: #ffffff;
-  border-color: rgba(15, 23, 42, 0.14);
-  color: #1e293b;
-  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
-}
-
-:root[data-theme="light"] .btn-secondary:hover {
-  background-color: #faf8f5;
-  border-color: rgba(109, 40, 217, 0.30);
-  color: #0f172a;
-}
-
-:root[data-theme="light"] [class*="bg-white/["],
-:root[data-theme="light"] .bg-white\/5,
-:root[data-theme="light"] .bg-white\/10 {
-  background-color: rgba(15, 23, 42, 0.04);
-  border-color: rgba(15, 23, 42, 0.09);
-}
-
-:root[data-theme="light"] [class*="border-white/"],
-:root[data-theme="light"] [class*="border-slate-700"],
-:root[data-theme="light"] [class*="divide-white/"] > * + * {
-  border-color: rgba(15, 23, 42, 0.10);
-}
-
-/* Primary & Secondary Typography */
-:root[data-theme="light"] [class~="text-white"] {
-  color: #0f172a;
-}
-
-:root[data-theme="light"] [class~="text-slate-100"],
-:root[data-theme="light"] [class~="text-slate-200"],
-:root[data-theme="light"] [class*="text-slate-200/"],
-:root[data-theme="light"] [class~="text-zinc-100"],
-:root[data-theme="light"] [class~="text-zinc-200"] {
-  color: #1e293b;
-}
-
-:root[data-theme="light"] [class~="text-slate-300"],
-:root[data-theme="light"] [class*="text-slate-300/"],
-:root[data-theme="light"] [class~="text-slate-400"],
-:root[data-theme="light"] [class~="text-slate-500"],
-:root[data-theme="light"] [class~="text-zinc-300"],
-:root[data-theme="light"] [class~="text-zinc-400"],
-:root[data-theme="light"] [class~="text-zinc-500"] {
-  color: #475569;
-}
-
-/* Crisp Accent Colors (Cyan, Violet, Electric Blue, Emerald, Amber, Rose) */
-:root[data-theme="light"] [class~="text-violet-200"],
-:root[data-theme="light"] [class~="text-violet-300"],
-:root[data-theme="light"] [class~="text-purple-200"],
-:root[data-theme="light"] [class~="text-purple-300"],
-:root[data-theme="light"] [class~="text-indigo-200"],
-:root[data-theme="light"] [class~="text-indigo-300"] {
-  color: #6d28d9;
-}
-
-:root[data-theme="light"] [class~="text-cyan-200"],
-:root[data-theme="light"] [class~="text-cyan-300"],
-:root[data-theme="light"] [class~="text-sky-200"],
-:root[data-theme="light"] [class~="text-sky-300"] {
-  color: #0891b2;
-}
-
-:root[data-theme="light"] [class~="text-blue-200"],
-:root[data-theme="light"] [class~="text-blue-300"] {
-  color: #2563eb;
-}
-
-:root[data-theme="light"] [class~="text-emerald-200"],
-:root[data-theme="light"] [class~="text-emerald-300"] {
-  color: #047857;
-}
-
-:root[data-theme="light"] [class~="text-amber-200"],
-:root[data-theme="light"] [class~="text-amber-300"] {
-  color: #b45309;
-}
-
-:root[data-theme="light"] [class~="text-rose-100"],
-:root[data-theme="light"] [class~="text-rose-200"],
-:root[data-theme="light"] [class~="text-rose-300"] {
-  color: #be123c;
-}
-
-/* Recharts readability in Light Mode */
-:root[data-theme="light"] .recharts-cartesian-grid line {
-  stroke: rgba(15, 23, 42, 0.08);
-}
-
-:root[data-theme="light"] .recharts-cartesian-axis-tick-value tspan {
-  fill: #475569;
-}
-
-:root[data-theme="light"] .recharts-default-tooltip {
-  background-color: #ffffff !important;
-  border-color: rgba(15, 23, 42, 0.12) !important;
-  color: #0f172a !important;
-  box-shadow: 0 8px 24px -6px rgba(15, 23, 42, 0.14);
-}
-
-/* Keep crisp white/light text inside dark scenic cards & solid colored CTA buttons */
-:root[data-theme="light"] .scenic-dark-card {
-  background-color: rgba(2, 6, 23, 0.72);
-  border-color: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-}
-
-:root[data-theme="light"] .scenic-dark-card [class~="text-white"],
-:root[data-theme="light"] .btn-primary,
-:root[data-theme="light"] .btn-primary [class~="text-white"],
-:root[data-theme="light"] [class~="bg-violet-600"],
-:root[data-theme="light"] [class*="bg-violet-600/80"],
-:root[data-theme="light"] [class*="bg-violet-600/90"],
-:root[data-theme="light"] [class~="bg-indigo-600"],
-:root[data-theme="light"] [class*="bg-indigo-600/80"],
-:root[data-theme="light"] [class~="bg-emerald-600"],
-:root[data-theme="light"] [class*="bg-emerald-600/80"],
-:root[data-theme="light"] [class~="bg-rose-600"] {
-  color: #ffffff;
-}
-
-:root[data-theme="light"] .scenic-dark-card [class~="text-slate-100"],
-:root[data-theme="light"] .scenic-dark-card [class~="text-slate-200"],
-:root[data-theme="light"] .scenic-dark-card [class*="text-slate-200/"],
-:root[data-theme="light"] .scenic-dark-card [class~="text-slate-300"],
-:root[data-theme="light"] .scenic-dark-card [class~="text-slate-400"] {
-  color: #e2e8f0;
-}
-
-:root[data-theme="light"] .scenic-dark-card [class~="text-violet-300"] {
-  color: #c4b5fd;
-}
-
-:root[data-theme="light"] .scenic-dark-card [class~="text-cyan-300"] {
-  color: #67e8f9;
-}
-
-:root[data-theme="light"] .scenic-dark-card [class~="text-emerald-300"] {
-  color: #6ee7b7;
-}
-
-:root[data-theme="light"] .scenic-dark-card [class*="bg-slate-950/"],
-:root[data-theme="light"] .scenic-dark-card [class*="bg-slate-900/"] {
-  background-color: rgba(15, 23, 42, 0.78);
-  border-color: rgba(255, 255, 255, 0.18);
-  color: #f8fafc;
-}
-
-:root[data-theme="light"] .input-field,
-:root[data-theme="light"] select,
-:root[data-theme="light"] input,
-:root[data-theme="light"] textarea {
-  background-color: rgba(255, 255, 255, 0.96);
-  border-color: rgba(15, 23, 42, 0.14);
-  color: #0f172a;
-}
-
-:root[data-theme="light"] select option {
-  background-color: #ffffff;
-  color: #0f172a;
-}
-
-:root[data-theme="light"] .scenic-dark-card select {
-  background-color: rgba(15, 23, 42, 0.85);
-  border-color: rgba(255, 255, 255, 0.2);
-  color: #ffffff;
-}
-
-:root[data-theme="light"] .scenic-dark-card select option {
-  background-color: #0f172a;
-  color: #ffffff;
+.study-pearl-fallback {
+  display: grid;
+  place-items: center;
+  width: 62%;
+  aspect-ratio: 1;
+  background: radial-gradient(circle at 32% 28%, #fffefa, #ddd8ce 55%, #a1917b 88%, #fffefa);
+  border-radius: 50%;
+  color: #30343b;
+  font: 800 3rem var(--font-heading);
 }
 
 @keyframes livingKenBurns {

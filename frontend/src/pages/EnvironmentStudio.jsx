@@ -140,7 +140,7 @@ const EnvironmentStudio = () => {
       </AnimatePresence>
 
       {/* Live Preview Observatory Stage */}
-      <section className="relative rounded-3xl overflow-hidden border border-white/15 min-h-[260px] p-6 sm:p-8 flex flex-col justify-between shadow-2xl">
+      <section className="scenic-dark-card relative rounded-3xl overflow-hidden border border-white/15 min-h-[260px] p-6 sm:p-8 flex flex-col justify-between shadow-2xl">
         <LivingEnvironmentCanvas className="absolute inset-0 z-0" />
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1.5">
@@ -235,7 +235,7 @@ const EnvironmentStudio = () => {
                   type="button"
                   whileHover={{ y: -3 }}
                   onClick={() => handleSelectEnvironment(env)}
-                  className={`group relative rounded-2xl overflow-hidden text-left border transition-all cursor-pointer h-44 flex flex-col justify-end p-4 ${
+                  className={`scenic-dark-card group relative rounded-2xl overflow-hidden text-left border transition-all cursor-pointer h-44 flex flex-col justify-end p-4 ${
                     isSelected
                       ? 'border-sky-400 ring-2 ring-sky-400/40 shadow-xl'
                       : 'border-white/10 hover:border-white/25'

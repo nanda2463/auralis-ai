@@ -6,12 +6,14 @@ import {
   sanitizeProviderError,
 } from '../services/providers/adapters.js';
 
-test('provider catalog exposes NVIDIA NIM cloud and local Ollama/LM Studio only', () => {
+test('provider catalog includes NVIDIA NIM, local runtimes and compatible endpoints', () => {
   const catalog = getSupportedProvidersCatalog();
   const ids = new Set(catalog.map((c) => c.id));
   assert.ok(ids.has('nvidia-nemotron'));
   assert.ok(ids.has('ollama'));
   assert.ok(ids.has('lmstudio'));
+  assert.ok(ids.has('openai-compatible'));
+  assert.ok(ids.has('custom'));
 
   for (const removed of ['openai', 'gemini', 'anthropic', 'openrouter', 'groq', 'together']) {
     assert.ok(!ids.has(removed), `Removed provider should not appear in catalog: ${removed}`);
