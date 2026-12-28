@@ -3,20 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#030712" />
+    <meta name="theme-color" content="#F5F1E8" />
     <script>
+      // Older releases saved dark automatically. Only explicit v2 choices persist.
       (function () {
+        var theme = 'light';
         try {
-          var t = localStorage.getItem('auralis-theme') || 'dark';
-          document.documentElement.setAttribute('data-theme', t);
-          if (t === 'dark') {
-            document.documentElement.classList.add('dark');
-          } else {
-            document.documentElement.classList.remove('dark');
-          }
-        } catch (e) {}
+          if (localStorage.getItem('auralis-theme-v2') === 'dark') theme = 'dark';
+        } catch {}
+        var root = document.documentElement;
+        root.dataset.theme = theme;
+        root.classList.toggle('dark', theme === 'dark');
+        root.style.colorScheme = theme;
+        document.querySelector('meta[name="theme-color"]').content =
+          theme === 'dark' ? '#070b1b' : '#F5F1E8';
       })();
     </script>
+    <style>html { background: #F5F1E8 } html.dark { background: #070b1b }</style>
     <title>Auralis AI — Cognitive Workspace, Study Studio &amp; Mood Intelligence</title>
     <meta
       name="description"

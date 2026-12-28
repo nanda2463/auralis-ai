@@ -1,3 +1,4 @@
+import { accountKey } from '../utils/accountStorage';
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
@@ -40,7 +41,7 @@ const Profile = () => {
 
   const [prefs, setPrefs] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem('auralis_notif_prefs') || '{}');
+      return JSON.parse(localStorage.getItem(accountKey(user, 'notifications')) || '{}');
     } catch {
       return { focusReminders: true, wellnessCheckins: true };
     }
@@ -84,7 +85,7 @@ const Profile = () => {
   const togglePref = (key) => {
     setPrefs((prev) => {
       const next = { ...prev, [key]: !prev[key] };
-      localStorage.setItem('auralis_notif_prefs', JSON.stringify(next));
+      localStorage.setItem(accountKey(user, 'notifications'), JSON.stringify(next));
       return next;
     });
   };

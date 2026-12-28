@@ -1,3 +1,5 @@
+import { useAuth } from '../context/AuthContext';
+import { accountKey, readHistory } from '../utils/accountStorage';
 import { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -88,14 +90,15 @@ const MessageContent = ({ content }) => {
 };
 
 const Chat = () => {
-  const [conversations, setConversations] = useState(() => {
-    try {
-      const saved = localStorage.getItem('auralis_conversations');
-      return saved ? JSON.parse(saved) : [];
-    } catch {
-      return [];
-    }
-  });
+  const { user } = useAuth();
+  if (!user) return null;
+  const historyKey = accountKey(user, 'conversations');
+  return <AccountChat key={historyKey} historyKey={historyKey} />;
+};
+
+const AccountChat = ({ historyKey }) => {
+  const [conversations, setConversations] = useState(() => readHistory(localStorage, historyKey));
+  const revealTimer = useRef(null);
   const [activeConvId, setActiveConvId] = useState(() => `conv_${Date.now()}`);
   const [messages, setMessages] = useState([
     {
@@ -126,7 +129,10 @@ const Chat = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    return () => abortRef.current?.abort();
+    return () => {
+      abortRef.current?.abort();
+      clearInterval(revealTimer.current);
+    };
   }, []);
 
   useEffect(() => {
@@ -167,13 +173,21 @@ const Chat = () => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, loading]);
 
+  useEffect(() => {
+    if (!conversations.length) return;
+    try {
+      localStorage.setItem(historyKey, JSON.stringify(conversations));
+    } catch {
+      setErrorMsg('This browser could not save your chat history. Check available storage.');
+    }
+  }, [conversations, historyKey]);
+
   const saveConversationSnapshot = (msgs) => {
     if (msgs.length <= 1) return;
     const title = msgs.find((m) => m.role === 'user')?.content?.slice(0, 38) || 'New Conversation';
     setConversations((prev) => {
       const filtered = prev.filter((c) => c.id !== activeConvId);
       const updated = [{ id: activeConvId, title, updatedAt: new Date().toISOString(), messages: msgs }, ...filtered].slice(0, 15);
-      localStorage.setItem('auralis_conversations', JSON.stringify(updated));
       return updated;
     });
   };
@@ -207,7 +221,8 @@ const Chat = () => {
     const placeholder = { role: 'assistant', content: '', meta };
     setMessages([...baseMessages, placeholder]);
 
-    const timer = setInterval(() => {
+    clearInterval(revealTimer.current);
+    const timer = revealTimer.current = setInterval(() => {
       idx += 4;
       const partial = tokens.slice(0, idx).join('');
       const updated = [...baseMessages, { role: 'assistant', content: partial, meta }];

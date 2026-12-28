@@ -10,6 +10,9 @@
     --font-body: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'Fira Code', monospace;
     --ui-page: #070b1b;
+    --ui-primary: #454b55;
+    --ui-subtle: #202632;
+    --ui-success: #9eddb7;
     --ui-text: #f8fafc;
     --ui-muted: #adb8d1;
     --ui-accent: #b6b2ff;
@@ -212,7 +215,7 @@
 }
 
 /* Shared paper surfaces and ink colors. */
-:root[data-theme="light"], .landing {
+:root[data-theme="light"] {
   --ui-page: #F5F1E8;
   --ui-primary: #30343B;
   --ui-text: #242424;
@@ -246,7 +249,7 @@
   accent-color: var(--ui-primary);
 }
 
-:is(.landing, :root[data-theme="light"]) .btn-primary {
+:root[data-theme="light"] .btn-primary {
   color: var(--ui-panel);
   box-shadow: var(--ui-shadow-panel);
 }
