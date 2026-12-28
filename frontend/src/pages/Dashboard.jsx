@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { motion } from 'framer-motion';
@@ -16,7 +16,6 @@ import {
   CheckSquare,
   Award,
   Play,
-  Pause,
   FileText,
   UploadCloud,
   HelpCircle,
@@ -31,6 +30,48 @@ import {
 const NeuralManifold3D = lazy(() => import('../components/three/NeuralManifold3D'));
 
 function StudyPearl({ coreState }) {
+  const shell = useRef(null);
+  const cursor = useRef(null);
+  useEffect(() => {
+    const element = shell.current;
+    let frame = 0;
+    let x, y;
+    const aim = () => {
+      frame = 0;
+      const rect = element.getBoundingClientRect();
+      const dx = x - rect.left - rect.width / 2;
+      const dy = y - rect.top - rect.height / 2;
+      const distance = Math.hypot(dx, dy, rect.width * 0.46);
+      if (!distance) return;
+      cursor.current = { x: dx / distance, y: dy / distance, at: performance.now() };
+      if (element.querySelector('.study-pearl-fallback')) {
+        element.style.setProperty('--look-x', (dx / distance * 10) + '%');
+        element.style.setProperty('--look-y', (dy / distance * 8) + '%');
+      }
+    };
+    const track = event => {
+      if (!event.isPrimary || event.pointerType === 'touch') return;
+      x = event.clientX;
+      y = event.clientY;
+      if (!frame) frame = requestAnimationFrame(aim);
+    };
+    const reset = () => {
+      cancelAnimationFrame(frame);
+      frame = 0;
+      cursor.current = null;
+      element.style.removeProperty('--look-x');
+      element.style.removeProperty('--look-y');
+    };
+    window.addEventListener('pointermove', track, { capture: true, passive: true });
+    document.documentElement.addEventListener('pointerleave', reset);
+    window.addEventListener('blur', reset);
+    return () => {
+      window.removeEventListener('pointermove', track, true);
+      document.documentElement.removeEventListener('pointerleave', reset);
+      window.removeEventListener('blur', reset);
+      reset();
+    };
+  }, []);
   const [moving, setMoving] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   useEffect(() => {
     const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -42,22 +83,14 @@ function StudyPearl({ coreState }) {
   const mark = <div className="w-full h-full flex items-center justify-center" aria-hidden="true">
     <div className="study-pearl-fallback"><span /></div>
   </div>;
-  const Icon = moving ? Pause : Play;
-  const label = moving ? 'Pause orb animation' : 'Play orb animation';
   return (
-    <>
-      <div className="relative aspect-square w-[min(65%,16rem)]" data-pearl-motion={moving ? 'on' : 'off'}>
-        {saveData ? mark : (
-          <Suspense fallback={mark}>
-            <NeuralManifold3D coreState={coreState} moving={moving} />
-          </Suspense>
-        )}
-      </div>
-      <button type="button" className="study-shortcut absolute bottom-4 z-30 grid h-9 w-9 place-items-center rounded-full"
-        aria-label={label} title={label} onClick={() => setMoving(value => !value)}>
-        <Icon size={15} fill="currentColor" aria-hidden="true" />
-      </button>
-    </>
+    <div ref={shell} className="relative aspect-square w-[min(65%,16rem)]" data-pearl-motion={moving ? 'on' : 'off'}>
+      {saveData ? mark : (
+        <Suspense fallback={mark}>
+          <NeuralManifold3D coreState={coreState} moving={moving} cursor={cursor} />
+        </Suspense>
+      )}
+    </div>
   );
 }
 

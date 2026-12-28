@@ -79,6 +79,7 @@ const NeuralManifold3D = ({
   coreState = 'idle',
   active = false,
   moving = true,
+  cursor,
   audioAmplitude = 0,
   className = '',
 }) => {
@@ -172,7 +173,6 @@ const NeuralManifold3D = ({
     let velY = 0;
     let userRotX = 0.12;
     let userRotY = -0.25;
-    let lastPointer = -10;
     let greeting = 0.2;
     let hoverTiltX = 0;
     let hoverTiltY = 0;
@@ -180,7 +180,6 @@ const NeuralManifold3D = ({
     const onPointerDown = (e) => {
       isDragging = true;
       greeting = elapsed;
-      lastPointer = elapsed;
       prevX = e.clientX;
       prevY = e.clientY;
       velX = 0;
@@ -189,7 +188,6 @@ const NeuralManifold3D = ({
     };
 
     const onPointerMove = (e) => {
-      lastPointer = elapsed;
       if (isDragging) {
         const dx = e.clientX - prevX;
         const dy = e.clientY - prevY;
@@ -199,12 +197,6 @@ const NeuralManifold3D = ({
         velX = dy * 0.008;
         userRotY += velY;
         userRotX += velX;
-      } else {
-        const rect = container.getBoundingClientRect();
-        const nx = ((e.clientX - rect.left) / Math.max(rect.width, 1)) * 2 - 1;
-        const ny = ((e.clientY - rect.top) / Math.max(rect.height, 1)) * 2 - 1;
-        hoverTiltY = nx * 0.22;
-        hoverTiltX = ny * 0.16;
       }
     };
 
@@ -213,19 +205,12 @@ const NeuralManifold3D = ({
       container.releasePointerCapture?.(e.pointerId);
     };
 
-    const onPointerLeave = () => {
-      lastPointer = -10;
-      hoverTiltX = 0;
-      hoverTiltY = 0;
-    };
 
     container.addEventListener('pointerdown', onPointerDown);
     container.addEventListener('pointermove', onPointerMove, { passive: true });
     container.addEventListener('pointerup', onPointerUp);
     container.addEventListener('pointercancel', onPointerUp);
-    container.addEventListener('pointerleave', onPointerLeave, { passive: true });
 
-    let paused = false;
     const updateSize = () => {
       const w = container.clientWidth;
       const h = container.clientHeight;
@@ -233,7 +218,6 @@ const NeuralManifold3D = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h, false);
-      paused = false;
     };
 
     const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateSize) : null;
@@ -256,7 +240,6 @@ const NeuralManifold3D = ({
     };
     const onContextRestored = () => {
       contextLost = false;
-      paused = false;
     };
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
@@ -274,19 +257,13 @@ const NeuralManifold3D = ({
       }
 
       const reduceMotion = !motionRef.current;
-      if (paused && reduceMotion && !isDragging) {
-        clock.getDelta();
-        return;
-      }
-      if (paused && !reduceMotion) greeting = elapsed;
-      paused = reduceMotion;
       const dt = Math.min(clock.getDelta(), 0.1);
       const activeCfg = targetCfgRef.current;
       const lerp = Math.min(1, dt * 4);
       const motionScale = reduceMotion ? 0 : 1;
 
       smoothAudio += (audioAmpRef.current - smoothAudio) * Math.min(1, dt * 10);
-      elapsed += dt * motionScale;
+      elapsed += dt;
 
       const step = dt * activeCfg.speed * motionScale;
       uniforms.phase.value += step * 2;
@@ -295,28 +272,30 @@ const NeuralManifold3D = ({
       // Look around between interactions. Let a stationary cursor lose
       // attention gently, so the eyes never stay pinned to one corner.
       const ease = THREE.MathUtils.smoothstep;
-      const attention = 1 - ease(elapsed - lastPointer, 1.2, 2.2);
+      const pointer = cursor.current;
+      const attention = pointer ? 1 - ease(performance.now() - pointer.at, 2800, 3900) : 0;
+      hoverTiltY = (pointer?.x ?? 0) * 0.31;
+      hoverTiltX = (pointer?.y ?? 0) * 0.24;
       const cycle = elapsed % 12;
       const glance = (start, end) => ease(cycle, start, start + 0.25)
         * (1 - ease(cycle, end, end + 0.36));
       const left = glance(0.55, 2.1);
       const right = glance(3.7, 5.35);
       const up = glance(8.1, 9.4);
-      const lookX = THREE.MathUtils.lerp(0.098 * (right - left), hoverTiltY * 0.46, attention);
-      const lookY = THREE.MathUtils.lerp(0.066 * up + 0.03 * left - 0.035 * right, -hoverTiltX * 0.46, attention);
+      const lookX = THREE.MathUtils.lerp(motionScale * 0.098 * (right - left), hoverTiltY * 0.46, attention);
+      const lookY = THREE.MathUtils.lerp(motionScale * (0.066 * up + 0.03 * left - 0.035 * right), -hoverTiltX * 0.46, attention);
       const catchUp = 1 - Math.exp(-dt * 10);
       gaze.x += (lookX - gaze.x) * catchUp;
       gaze.y += (lookY - gaze.y) * catchUp;
       const sinceTap = elapsed - greeting;
       const happy = ease(sinceTap, 0, 0.18) * (1 - ease(sinceTap, 0.85, 1.22));
-      const joy = Math.max(happy, glance(6.25, 6.96)) * motionScale;
+      const joy = Math.max(happy, glance(6.25, 6.96));
       const blinkTime = Math.min(Math.abs(cycle - 2.6), Math.abs(cycle - 5.65),
         Math.abs(cycle - 10.3), Math.abs(cycle - 10.62));
-      uniforms.blink.value = reduceMotion ? 1 : ease(blinkTime, 0.028, 0.145);
-      uniforms.joy.value = joy * motionScale;
+      uniforms.blink.value = ease(blinkTime, 0.028, 0.145);
+      uniforms.joy.value = joy;
       uniforms.tilt.value = (0.055 * Math.sin(elapsed * 1.65) - gaze.x * 1.3 + joy * 0.21) * motionScale;
       uniforms.speech.value = smoothAudio * 0.045 * motionScale;
-      if (reduceMotion) gaze.set(0, 0);
       track.rotation.z += step;
       if (!isDragging && !reduceMotion) {
         userRotX += velX;
@@ -326,13 +305,13 @@ const NeuralManifold3D = ({
         userRotY += step;
       }
 
-      const breath = Math.sin(elapsed * 1.4) * (activeCfg.pulse + smoothAudio * 0.04);
+      const breath = motionScale * Math.sin(elapsed * 1.4) * (activeCfg.pulse + smoothAudio * 0.04);
       rootGroup.scale.setScalar(1 + breath);
-      rootGroup.position.x = 0.074 * Math.sin(elapsed * 1.12) + gaze.x * 0.34;
-      rootGroup.position.y = 0.134 * Math.sin(elapsed * 1.82) + 0.062 * joy;
-      orbit.rotation.z = -0.34 + 0.16 * Math.sin(elapsed * 0.84);
-      shellGroup.rotation.set(userRotX + hoverTiltX, userRotY + hoverTiltY, 0);
-      orbit.rotation.x = 1.07 + 0.05 * Math.sin(elapsed * 0.5) + hoverTiltX * 0.3;
+      rootGroup.position.x = motionScale * (0.074 * Math.sin(elapsed * 1.12) + gaze.x * 0.44);
+      rootGroup.position.y = motionScale * (0.12 * Math.sin(elapsed * 1.82) + 0.055 * joy + gaze.y * 0.32);
+      orbit.rotation.z = -0.34 + motionScale * 0.16 * Math.sin(elapsed * 0.84);
+      shellGroup.rotation.set(userRotX + motionScale * hoverTiltX, userRotY + motionScale * hoverTiltY, 0);
+      orbit.rotation.x = 1.07 + motionScale * (0.05 * Math.sin(elapsed * 0.5) + hoverTiltX * 0.3);
       renderer.render(scene, camera);
     };
 
@@ -344,7 +323,6 @@ const NeuralManifold3D = ({
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('pointerup', onPointerUp);
       container.removeEventListener('pointercancel', onPointerUp);
-      container.removeEventListener('pointerleave', onPointerLeave);
       window.removeEventListener('resize', updateSize);
       resizeObserver?.disconnect();
       intersectionObserver?.disconnect();
@@ -358,7 +336,7 @@ const NeuralManifold3D = ({
         container.removeChild(renderer.domElement);
       }
     };
-  }, []);
+  }, [cursor]);
 
   if (webglUnavailable) {
     return (

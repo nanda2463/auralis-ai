@@ -116,10 +116,14 @@ try {
       path: fileURLToPath(new URL('./release/' + name + '.png', import.meta.url)),
     });
   };
-  const still = await snapshot('pearl-still');
-  await page.waitForTimeout(450);
-  assert.ok(still.equals(await snapshot('pearl-reduced')), 'Reduced motion keeps the pearl still');
-  await page.getByRole('button', { name: 'Play orb animation' }).click();
+  assert.equal(await page.getByRole('button', { name: /orb animation/ }).count(), 0);
+  await page.mouse.move(30, 170);
+  await page.waitForTimeout(550);
+  const left = await snapshot('pearl-left');
+  await page.mouse.move(1390, 170);
+  await page.waitForTimeout(550);
+  assert.ok(!left.equals(await snapshot('pearl-right')), 'Eyes respond outside the orb');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.waitForTimeout(1100);
   const first = await snapshot('pearl-glance');
   await page.waitForTimeout(850);
@@ -127,13 +131,13 @@ try {
   await orb.click();
   await page.waitForTimeout(320);
   await snapshot('pearl-greeting');
-  await page.getByRole('button', { name: 'Pause orb animation' }).click();
-  await page.getByRole('button', { name: 'Play orb animation' }).waitFor();
-  record('Dashboard pearl animates autonomously and respects reduced motion');
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  record('Home orb follows the dashboard pointer and plays without a button');
 
   await page.goto(base + '/');
   await page.getByRole('link', { name: 'Open Study Studio' }).click();
   await page.waitForURL('**/study');
+  await page.locator('.study-orbit').waitFor({ state: 'detached' });
   const upload = page.waitForResponse(res => new URL(res.url()).pathname === '/api/study/resources/upload');
   await page.locator('input[type=file]').setInputFiles({ name: 'qa.txt', mimeType: 'text/plain', buffer: Buffer.from('Cell biology notes') });
   await upload;
