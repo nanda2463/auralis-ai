@@ -1,4 +1,6 @@
 import express from 'express';
+import { randomUUID } from 'node:crypto';
+import { backgroundExtension } from '../services/backgroundImage.js';
 import multer from 'multer';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -12,22 +14,9 @@ const router = express.Router();
 const UPLOAD_DIR = path.resolve(process.cwd(), 'uploads/environments');
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
-const storage = multer.diskStorage({
-  destination: (_req, _file, cb) => cb(null, UPLOAD_DIR),
-  filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase() || '.jpg';
-    cb(null, `env_u${req.userId}_${Date.now()}${ext}`);
-  },
-});
-
 const upload = multer({
-  storage,
-  limits: { fileSize: 5 * 1024 * 1024 },
-  fileFilter: (_req, file, cb) => {
-    const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/avif'];
-    if (allowed.includes(file.mimetype)) cb(null, true);
-    else cb(new Error('Only JPG, PNG, WebP, or AVIF images up to 5 MB are allowed.'));
-  },
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024, files: 1, fields: 4 },
 });
 
 const VALID_ENVIRONMENTS = [
@@ -83,7 +72,7 @@ router.get('/preferences', protect, async (req, res) => {
     const presets = await EnvironmentPreset.find({ userId: req.userId }).sort({ createdAt: -1 });
     res.json({ success: true, data: { preferences: prefs, presets } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: "Environment request failed." });
   }
 });
 
@@ -129,7 +118,7 @@ router.put('/preferences', protect, async (req, res) => {
     await prefs.save();
     res.json({ success: true, data: { preferences: prefs } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: "Environment request failed." });
   }
 });
 
@@ -143,7 +132,7 @@ router.post('/reset', protect, async (req, res) => {
     await prefs.save();
     res.json({ success: true, data: { preferences: prefs } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: "Environment request failed." });
   }
 });
 
@@ -156,13 +145,23 @@ router.post('/upload', protect, upload.single('background'), async (req, res) =>
     if (!req.file) {
       return res.status(400).json({ success: false, message: 'No image file uploaded.' });
     }
-    const url = `/uploads/environments/${req.file.filename}`;
+    const extension = backgroundExtension(req.file.buffer, req.file.mimetype);
+    if (!extension) return res.status(400).json({ success: false, message: 'Choose a valid JPG, PNG, WebP or AVIF image.' });
+    const filename = randomUUID() + extension;
+    const url = '/uploads/environments/' + filename;
     const prefs = await getOrCreatePrefs(req.userId);
+    const target = path.join(UPLOAD_DIR, filename);
+    await fs.promises.writeFile(target, req.file.buffer, { flag: 'wx' });
     prefs.customBackgroundUrl = url;
-    await prefs.save();
+    try {
+      await prefs.save();
+    } catch (error) {
+      await fs.promises.rm(target, { force: true });
+      throw error;
+    }
     res.status(201).json({ success: true, data: { customBackgroundUrl: url, preferences: prefs } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: "Environment request failed." });
   }
 });
 
@@ -182,7 +181,7 @@ router.post('/presets', protect, async (req, res) => {
     });
     res.status(201).json({ success: true, data: { preset } });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: "Environment request failed." });
   }
 });
 
@@ -195,7 +194,7 @@ router.delete('/presets/:id', protect, async (req, res) => {
     if (!deleted) return res.status(404).json({ success: false, message: 'Preset not found.' });
     res.json({ success: true, message: 'Preset deleted.' });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: "Environment request failed." });
   }
 });
 
@@ -299,7 +298,7 @@ router.post('/surprise', protect, async (req, res) => {
       },
     });
   } catch (error) {
-    res.status(500).json({ success: false, message: error.message });
+    res.status(500).json({ success: false, message: "Environment request failed." });
   }
 });
 

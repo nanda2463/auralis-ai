@@ -1,3 +1,4 @@
+import { backgroundExtension } from '../services/backgroundImage.js';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -84,4 +85,11 @@ test('Study uploads reject unsupported, mislabeled, empty, oversized and broken 
   await assert.rejects(extractTextFromFile(path, 'pdf'), /signature/);
   await writeFile(path, '%PDF-1.4 broken');
   await assert.rejects(readDocument(path, 'pdf'), /processing failed/);
+});
+
+test('Background uploads derive extensions from matching image headers', () => {
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  assert.equal(backgroundExtension(png, 'image/png'), '.png');
+  assert.equal(backgroundExtension(png, 'image/jpeg'), null);
+  assert.equal(backgroundExtension(Buffer.from('plain text'), 'image/png'), null);
 });

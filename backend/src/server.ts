@@ -95,13 +95,21 @@ app.use('/api/ai-providers', aiProviderRoutes);
 app.use('/api/study-plans', studyPlanRoutes);
 app.use('/api/environments', environmentRoutes);
 app.use('/api/diagnostics', diagnosticsRoutes);
-app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
+app.use('/uploads/environments', (req, res, next) => {
+  if (!/^\/[\w-]+\.(?:jpe?g|png|webp|avif)$/i.test(req.path)) {
+    res.sendStatus(404);
+    return;
+  }
+  res.set('X-Content-Type-Options', 'nosniff');
+  res.set('Content-Security-Policy', "default-src 'none'; sandbox");
+  next();
+}, express.static(path.resolve(process.cwd(), 'uploads/environments'), { index: false }));
 
 // Health check endpoint
 app.get('/api/health', (_req, res) => {
   res.json({
     status: 'OK',
-    message: 'Auralis AI API is running with Local LLM & Enhanced Security',
+    message: 'Auralis AI API is running',
     database: isDbConnected ? 'connected' : 'disconnected',
     timestamp: new Date().toISOString(),
   });
