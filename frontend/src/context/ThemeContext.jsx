@@ -9,7 +9,7 @@ export const useTheme = () => {
 };
 
 export const ThemeProvider = ({ children }) => {
-  const [theme, setTheme] = useState(() => localStorage.getItem('auralis-theme') || 'dark');
+  const [theme, setTheme] = useState(() => localStorage.getItem('auralis-theme') || 'light');
 
   useEffect(() => {
     const root = document.documentElement;

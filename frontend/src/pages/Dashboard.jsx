@@ -281,7 +281,7 @@ const Dashboard = () => {
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
         {/* Main Workspace Stage (9 cols on xl) */}
         <div className="xl:col-span-9 space-y-5">
-          {/* HERO STAGE: Scenic Cozy Study Window + 3D Holographic Neural Core */}
+          {/* HERO STAGE: Scenic Cozy Study Window + Auralis study orb */}
           <motion.section
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -316,7 +316,7 @@ const Dashboard = () => {
 
               <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white drop-shadow-md">
                 {getGreeting()},{' '}
-                <span className="bg-gradient-to-r from-violet-300 via-fuchsia-300 to-cyan-300 bg-clip-text text-transparent">
+                <span className="text-[#F5F1E8]">
                   {user?.name?.split(' ')[0] || 'Explorer'}
                 </span>{' '}
                 👋
@@ -326,95 +326,22 @@ const Dashboard = () => {
               </p>
             </div>
 
-            {/* Right 3D Holographic Core on Pedestal + 6 Floating Orbital Action Nodes */}
-            <div className="lg:col-span-6 relative z-10 h-[265px] sm:h-[290px] flex items-center justify-center px-4 overflow-hidden">
-              {/* Deep Navy & Midnight-Blue Ambient Atmosphere for Orb */}
-              <div
-                aria-hidden="true"
-                className="absolute inset-0 pointer-events-none"
-                style={{
-                  background:
-                    'radial-gradient(circle at 50% 48%, rgba(34,211,238,0.18) 0%, rgba(37,99,235,0.16) 30%, rgba(7,21,56,0.90) 65%, rgba(3,9,28,0.98) 100%)',
-                  maskImage: 'linear-gradient(to right, transparent 0%, black 18%, black 100%)',
-                  WebkitMaskImage: 'linear-gradient(to right, transparent 0%, black 18%, black 100%)',
-                }}
-              />
-              {/* Soft Volumetric Horizon Glow */}
-              <div
-                aria-hidden="true"
-                className="absolute inset-x-6 bottom-0 h-16 pointer-events-none opacity-50"
-                style={{
-                  background:
-                    'radial-gradient(ellipse at 50% 100%, rgba(34,211,238,0.34) 0%, rgba(37,99,235,0.18) 45%, transparent 75%)',
-                }}
-              />
-
-              {/* Radial Holographic Connector Lines */}
-              <svg
-                className="absolute inset-0 w-full h-full pointer-events-none opacity-25"
-                viewBox="0 0 400 280"
-                preserveAspectRatio="none"
-              >
-                <defs>
-                  <linearGradient id="beamGrad" x1="0" y1="1" x2="0" y2="0">
-                    <stop offset="0%" stopColor="#22d3ee" stopOpacity="0.45" />
-                    <stop offset="100%" stopColor="#8b5cf6" stopOpacity="0" />
-                  </linearGradient>
-                </defs>
-                {/* Vertical Hologram Projection Beam from Pedestal */}
-                <polygon points="155,255 245,255 225,115 175,115" fill="url(#beamGrad)" />
-                {/* Connector lines to 6 Orbital Nodes */}
-                {[
-                  [65, 45],
-                  [55, 140],
-                  [65, 235],
-                  [335, 45],
-                  [345, 140],
-                  [335, 235],
-                ].map(([x2, y2], idx) => (
-                  <line
-                    key={idx}
-                    x1="200"
-                    y1="135"
-                    x2={x2}
-                    y2={y2}
-                    stroke="#67e8f9"
-                    strokeWidth="1"
-                    strokeDasharray="3 3"
-                    strokeOpacity="0.55"
-                  />
-                ))}
-              </svg>
-
-              {/* Glowing Pulsing Holographic Pedestal Disc */}
-              <div className="absolute bottom-4 w-56 h-12 rounded-full bg-cyan-500/25 blur-xl animate-pulse pointer-events-none" />
-              <div className="absolute bottom-5 w-52 h-8 rounded-full border border-cyan-400/45 bg-gradient-to-r from-blue-600/20 via-cyan-400/35 to-blue-600/20 shadow-[0_0_32px_rgba(34,211,238,0.4)] pointer-events-none" />
-              <div className="absolute bottom-6 w-36 h-4 rounded-full border border-sky-300/50 animate-pulse pointer-events-none" />
-
-              {/* Three.js Neural Core */}
-              <div className="w-56 h-56 sm:w-64 sm:h-64 relative -mt-2">
-                <NeuralManifold3D coreState={coreState} className="w-full h-full" />
+            <div className="study-orbit lg:col-span-6 relative z-10 h-[265px] sm:h-[290px] flex items-center justify-center overflow-hidden">
+              <div className="relative aspect-square w-[min(65%,16rem)]">
+                <NeuralManifold3D coreState={coreState} />
               </div>
 
-              {/* 6 Floating Orbital Action Pills */}
-              {ORBITAL_NODES.map((node, idx) => {
+              {ORBITAL_NODES.map((node) => {
                 const Icon = node.icon;
                 return (
                   <motion.button
                     key={node.label}
                     onClick={() => navigate(node.path)}
-                    animate={{ y: [0, -5, 0] }}
-                    transition={{
-                      duration: 3.2 + (idx % 3) * 0.5,
-                      repeat: Infinity,
-                      ease: 'easeInOut',
-                      delay: idx * 0.35,
-                    }}
                     whileHover={{ scale: 1.08 }}
                     whileTap={{ scale: 0.96 }}
-                    className={`absolute ${node.pos} z-20 flex items-center gap-2 px-3 py-1.5 rounded-full bg-slate-900/75 hover:bg-violet-600/45 border border-white/15 hover:border-violet-400/60 backdrop-blur-xl text-xs font-medium text-slate-100 shadow-lg transition-colors`}
+                    className={`study-shortcut absolute ${node.pos} z-20 flex items-center gap-2 px-3 py-2 rounded-full text-xs font-medium transition-colors`}
                   >
-                    <Icon className="w-3.5 h-3.5 text-cyan-300" />
+                    <Icon className="w-3.5 h-3.5" />
                     <span>{node.label}</span>
                   </motion.button>
                 );

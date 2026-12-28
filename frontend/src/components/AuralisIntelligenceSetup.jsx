@@ -42,12 +42,12 @@ const AuralisIntelligenceSetup = ({
 
   return (
     <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-xl">
+      <div className="auralis-dialog-scrim fixed inset-0 z-50 flex items-center justify-center p-4">
         <motion.div
           initial={{ opacity: 0, scale: 0.96, y: 12 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           exit={{ opacity: 0, scale: 0.96 }}
-          className="relative w-full max-w-2xl rounded-3xl border border-violet-400/25 bg-slate-950/90 p-6 sm:p-8 shadow-[0_24px_80px_rgba(79,70,229,0.35)] overflow-hidden"
+          className="auralis-dialog relative w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto p-6 sm:p-8"
         >
           {/* Ambient observatory glow */}
           <div className="absolute -top-24 left-1/2 -translate-x-1/2 w-96 h-48 rounded-full bg-violet-600/20 blur-3xl pointer-events-none" />
