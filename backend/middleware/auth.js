@@ -86,7 +86,7 @@ export const protect = async (req, res, next) => {
     req.user = user;
     next();
   } catch (error) {
-    console.error('Authentication middleware error:', error);
+    console.error('Authentication middleware error:', error.name);
     res.status(500).json({
       success: false,
       message: 'Server error during authentication.',
@@ -116,9 +116,11 @@ export const protectOptional = async (req, _res, next) => {
     try {
       const decoded = jwt.verify(token, secret);
       if (decoded && decoded.userId) {
-        req.userId = Number(decoded.userId);
         const user = await User.findById(decoded.userId);
-        req.user = user || null;
+        if (user?.isVerified && (!user.passwordChangedAt || decoded.iat >= Math.floor(new Date(user.passwordChangedAt).getTime() / 1000))) {
+          req.userId = Number(decoded.userId);
+          req.user = user;
+        }
       }
     } catch {
       req.userId = null;

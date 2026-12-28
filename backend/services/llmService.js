@@ -166,7 +166,7 @@ export const generateJson = async (systemInstruction, userPrompt, options = {}) 
         // Continue
       }
     }
-    console.error('Failed to parse JSON response from NVIDIA Nemotron:', cleaned);
+    console.error('NVIDIA Nemotron returned invalid JSON.');
     throw new Error('NVIDIA Nemotron response was not valid JSON format.');
   }
 };
@@ -180,7 +180,8 @@ export const chatWithLlmWithMeta = async (messages = [], systemInstruction = '',
     formattedMessages.push({ role: 'system', content: systemInstruction });
   }
 
-  for (const m of messages) {
+  const firstUser = messages.findIndex((message) => message?.role === 'user');
+  for (const m of firstUser < 0 ? [] : messages.slice(firstUser)) {
     if (m && m.role && m.content) {
       formattedMessages.push({
         role: m.role === 'assistant' ? 'assistant' : 'user',

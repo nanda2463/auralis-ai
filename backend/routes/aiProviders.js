@@ -417,6 +417,9 @@ const updateProviderHandler = async (req, res) => {
       await settings.save();
     }
     const models = await AIModel.find({ userId: req.userId, providerId: provider.id });
+    if (provider.isDefault && manualModelId.trim()) {
+      await syncDefaultTaskRouting(req.userId, provider.id, manualModelId.trim());
+    }
     res.json({
       success: true,
       message:

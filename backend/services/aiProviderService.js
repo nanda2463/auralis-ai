@@ -48,7 +48,7 @@ export function isLocalOrPrivateUrl(urlStr = '') {
 export function isNvidiaCloudUrl(urlStr = '') {
   try {
     const parsed = new URL(String(urlStr).trim());
-    return parsed.hostname.toLowerCase() === 'integrate.api.nvidia.com';
+    return parsed.origin === 'https://integrate.api.nvidia.com' && !parsed.username && !parsed.password;
   } catch {
     return false;
   }

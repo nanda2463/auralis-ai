@@ -158,9 +158,6 @@ export const wrapRecord = <T extends Model>(
     configurable: true,
   });
 
-  // Must bind before replacing — wrapped and instance are the same object reference.
-  const originalSave = instance.save.bind(instance);
-  wrapped.save = () => originalSave() as Promise<T>;
 
   return wrapped;
 };

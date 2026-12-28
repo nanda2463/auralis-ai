@@ -30,6 +30,7 @@ const validatePasswordStrength = (password) => {
   if (!password || typeof password !== 'string') {
     return { valid: false, message: 'Password is required' };
   }
+  if (Buffer.byteLength(password, 'utf8') > 72) return { valid: false, message: 'Password must be at most 72 UTF-8 bytes.' };
   if (password.length < 8) {
     return { valid: false, message: 'Password must be at least 8 characters long' };
   }
@@ -78,7 +79,6 @@ const logAuthError = (context, error) => {
     code: errCode,
     errno,
     sqlState,
-    message: error?.message || 'Unknown error',
   });
 };
 
@@ -399,13 +399,14 @@ router.post('/verify-otp', authLimiter, async (req, res) => {
       });
     }
 
-    validation.record.consumedAt = new Date();
-    await validation.record.save();
-
-    user.isVerified = true;
-    user.otp = null;
-    user.otpExpires = null;
-    await user.save();
+    await sequelize.transaction(async (transaction) => {
+      validation.record.consumedAt = new Date();
+      await validation.record.save({ transaction });
+      user.isVerified = true;
+      user.otp = null;
+      user.otpExpires = null;
+      await user.save({ transaction });
+    });
 
     res.json({
       success: true,

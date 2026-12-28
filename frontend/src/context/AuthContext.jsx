@@ -71,7 +71,8 @@ export const AuthProvider = ({ children }) => {
     const interceptor = axios.interceptors.response.use(
       (response) => response,
       (error) => {
-        if (error.response?.status === 401) {
+        const token = localStorage.getItem('token');
+        if (token && error.response?.status === 401 && error.config?.headers?.Authorization === 'Bearer ' + token) {
           // Token expired or revoked
           localStorage.removeItem('token');
           localStorage.removeItem('user');
@@ -101,8 +102,8 @@ export const AuthProvider = ({ children }) => {
             const freshUser = res.data.data.user;
             setUser(freshUser);
             localStorage.setItem('user', JSON.stringify(freshUser));
-          } else if (cachedUser) {
-            setUser(JSON.parse(cachedUser));
+          } else {
+            setUser(null);
           }
         } catch (err) {
           if (err.response?.status === 401 || err.response?.status === 403) {
@@ -113,7 +114,7 @@ export const AuthProvider = ({ children }) => {
             setUser(null);
           } else if (cachedUser) {
             // Keep cached user if backend is momentarily restarting
-            setUser(JSON.parse(cachedUser));
+            try { setUser(JSON.parse(cachedUser)); } catch { localStorage.removeItem('user'); }
           }
         }
       }
@@ -206,6 +207,7 @@ export const AuthProvider = ({ children }) => {
         email: String(email || '').trim(),
         otp: String(otp || '').trim(),
       });
+      if (response.data?.success !== true) throw new Error('Unexpected verification response');
       return {
         success: true,
         message: response.data?.message || 'Email verified successfully.',
