@@ -1,5 +1,7 @@
 # Auralis AI
 
+[Route inventory, data boundaries, testing and release guide](docs/operations.md) · [Launch preparation](docs/launch.md)
+
 **An intelligent AI-powered student companion uniting a Three-Panel Study Studio, multi-model AI routing, deep-work focus tools, and calm wellness reflection in one unified workspace.**
 
 [![Frontend: React + Vite](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-0ea5e9?style=flat-square)](#technology-stack)
@@ -226,7 +228,7 @@ All variables below are documented from `backend/.env.example` and `frontend/.en
 
 | Variable | Description | Example |
 | :--- | :--- | :--- |
-| `VITE_API_URL` | Deployed backend base URL without trailing slash or `/api` suffix | `https://your-backend-service.onrender.com` |
+| `VITE_API_URL` | Backend base URL without `/api`. Only the exact production Workers origin defaults to `https://auralisai.onrender.com` when unset | `https://your-backend-service.onrender.com` |
 
 ---
 
