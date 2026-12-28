@@ -54,7 +54,7 @@ export const NeuralProvider = ({ children }) => {
       const res = await axios.post('/api/ai/initialize', { verifyInference });
       if (res.data?.success && res.data?.data) {
         const data = res.data.data;
-        const connected = data.activeSource !== 'none';
+        const connected = data.verifiedInference === true;
         setReadiness(data);
         setAiConnected(connected);
         setAiError(connected ? null : data.verificationError || null);
@@ -92,8 +92,8 @@ export const NeuralProvider = ({ children }) => {
         if (res.data?.success && data) {
           const connected =
             data.activeSource !== undefined
-              ? data.activeSource !== 'none'
-              : Boolean(data.cloud?.available || data.localLlm?.available);
+              ? data.verifiedInference === true
+              : false;
           setAiConnected(connected);
           setAiError(connected ? null : data.verificationError || null);
           if (data.primaryModel) {
@@ -199,7 +199,7 @@ export const NeuralProvider = ({ children }) => {
           const serverMsg = error?.response?.data?.message || '';
           const status = error?.response?.status;
           if (
-            status === 401 ||
+            url.includes('/api/ai/chat') || status === 401 ||
             status === 403 ||
             /api key|credential|no ai provider|not configured/i.test(serverMsg)
           ) {

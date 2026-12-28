@@ -28,6 +28,27 @@ import {
 } from 'lucide-react';
 
 const PROVIDER_PRESETS = {
+  custom: {
+    label: 'Custom endpoint',
+    defaultUrl: '',
+    defaultModel: '',
+    requiresApiKey: false,
+    hint: 'Enter the base URL and model ID for your compatible endpoint.',
+  },
+  'openai-compatible': {
+    label: 'OpenAI compatible',
+    defaultUrl: '',
+    defaultModel: '',
+    requiresApiKey: true,
+    hint: 'Enter your provider URL, API key, and model ID.',
+  },
+  lmstudio: {
+    label: 'LM Studio',
+    defaultUrl: 'http://127.0.0.1:1234/v1',
+    defaultModel: '',
+    requiresApiKey: false,
+    hint: 'Use the model ID loaded in LM Studio.',
+  },
   'nvidia-nemotron': {
     label: 'NVIDIA NIM (Cloud)',
     defaultUrl: 'https://integrate.api.nvidia.com/v1',
@@ -185,7 +206,7 @@ const AIModelManager = () => {
     setFormType(PROVIDER_PRESETS[provider.providerType] ? provider.providerType : 'nvidia-nemotron');
     setFormName(provider.name || '');
     setFormUrl(provider.baseUrl || '');
-    setFormModelId(providerModels[0]?.modelId || '');
+    setFormModelId((Number(routing.generalAssistant?.providerId) === Number(provider.id) && routing.generalAssistant?.modelId) || providerModels[0]?.modelId || '');
     setFormApiKey('');
     setFormExecMode(provider.executionMode || 'backend');
     setFormDefault(Boolean(provider.isDefault));
@@ -218,7 +239,7 @@ const AIModelManager = () => {
     const preset = PROVIDER_PRESETS[formType];
     const requiresUserKey =
       preset?.requiresApiKey &&
-      !(formType === 'nvidia-nemotron' && readiness?.cloud?.available);
+      !(formType === 'nvidia-nemotron' && parsed.origin === 'https://integrate.api.nvidia.com' && readiness?.cloud?.configured);
     const keyRequired = requiresUserKey && !(editingProviderId && editingHasKey);
     if (keyRequired && !formApiKey.trim()) {
       return `API key is required for ${preset.label}.`;
@@ -281,8 +302,8 @@ const AIModelManager = () => {
         isDefault: formDefault,
       };
       const res = editingProviderId
-        ? await axios.put(`/api/ai-providers/${editingProviderId}`, payload)
-        : await axios.post('/api/ai-providers', payload);
+        ? await axios.put(`/api/ai-providers/${editingProviderId}`, payload, { timeout: 90000 })
+        : await axios.post('/api/ai-providers', payload, { timeout: 90000 });
 
       if (res.data?.success) {
         const probe = res.data?.data?.probe;
@@ -510,7 +531,7 @@ const AIModelManager = () => {
                 <span className="text-slate-300 font-medium">NVIDIA Cloud AI</span>
                 <span className={`font-mono text-[11px] ${readiness?.cloud?.available ? 'text-emerald-300' : 'text-amber-300'}`}>
                   {readiness?.cloud?.available
-                    ? `Connected • ${readiness.cloud.defaultModel}`
+                    ? `Catalog reachable • ${readiness.cloud.defaultModel}`
                     : readiness?.cloud?.configured
                     ? `Offline (${readiness?.cloud?.reason || 'unreachable'})`
                     : 'Not configured'}

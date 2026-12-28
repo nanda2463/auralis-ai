@@ -293,7 +293,7 @@ export const sendOtpEmail = async ({ to, name, otp, purpose = 'email_verificatio
         code: smtpErr?.code || null,
         responseCode: smtpErr?.responseCode || null,
         command: smtpErr?.command || null,
-        message: smtpErr?.message || 'Unknown SMTP error',
+
       });
       if (!allowResendFallback || !isResendConfigured()) {
         const safeErr = new Error('Unable to deliver email via SMTP. Check SMTP configuration and credentials.');

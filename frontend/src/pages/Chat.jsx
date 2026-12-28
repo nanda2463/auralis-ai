@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import { useNeural } from '../context/NeuralContext';
 import {
@@ -88,9 +89,11 @@ const MessageContent = ({ content }) => {
 };
 
 const Chat = () => {
+  const { user } = useAuth();
+  const historyKey = 'auralis_conversations:' + user.id;
   const [conversations, setConversations] = useState(() => {
     try {
-      const saved = localStorage.getItem('auralis_conversations');
+      const saved = localStorage.getItem(historyKey);
       return saved ? JSON.parse(saved) : [];
     } catch {
       return [];
@@ -113,8 +116,8 @@ const Chat = () => {
   const [availableModels, setAvailableModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState('');
   const [cloudStatus, setCloudStatus] = useState(null);
-  const [activeProviderInfo, setActiveProviderInfo] = useState(null);
-  const { readiness, aiConnected, aiChecking, aiError, refreshAiStatus } = useNeural();
+  const [lastReplyModel, setLastReplyModel] = useState(null);
+  const { readiness, aiChecking } = useNeural();
 
   const bottomRef = useRef(null);
   const fileInputRef = useRef(null);
@@ -131,33 +134,16 @@ const Chat = () => {
       .get('/api/ai-providers')
       .then((res) => {
         const models = res.data?.data?.models || [];
-        const providers = res.data?.data?.providers || [];
         const cs = res.data?.data?.cloudStatus || null;
         const aiMode = res.data?.data?.settings?.aiMode || 'auto';
         const routing = res.data?.data?.settings?.taskRouting?.generalAssistant;
         setAvailableModels(models);
         setCloudStatus(cs);
 
-        const activeByok =
-          providers.find((p) => p.isDefault && p.status === 'connected') ||
-          providers.find((p) => p.status === 'connected') ||
-          providers.find((p) => p.hasApiKey && p.providerType === 'nvidia-nemotron') ||
-          null;
-        setActiveProviderInfo(activeByok);
-        if (activeByok && readiness?.activeSource === 'none') {
-          refreshAiStatus();
-        }
-
-        // Prefer real active Cloud model when Cloud is active/auto & available; never force stale Ollama tag
-        if (aiMode !== 'local' && cs?.available && cs?.defaultModel) {
-          setSelectedModel(cs.defaultModel);
-        } else if (readiness?.activeModelId && readiness?.activeSource !== 'none') {
-          setSelectedModel(readiness.activeModelId);
-        } else if (routing?.modelId) {
-          setSelectedModel(routing.modelId);
-        } else if (models[0]?.modelId) {
-          setSelectedModel(models[0].modelId);
-        }
+        const savedRoute = models.find((m) => routing?.providerId && String(m.providerId) === String(routing.providerId) && m.modelId === routing.modelId);
+        const managed = aiMode !== 'local' && models.find((m) => m.isManagedCloud);
+        const preferred = savedRoute || managed || models.find((m) => m.modelId === readiness?.activeModelId);
+        setSelectedModel((previous) => models.some((m) => String(m.id) === previous) ? previous : String(preferred?.id || ''));
       })
       .catch(() => {});
   }, [readiness?.activeModelId, readiness?.activeSource]);
@@ -172,7 +158,7 @@ const Chat = () => {
     setConversations((prev) => {
       const filtered = prev.filter((c) => c.id !== activeConvId);
       const updated = [{ id: activeConvId, title, updatedAt: new Date().toISOString(), messages: msgs }, ...filtered].slice(0, 15);
-      localStorage.setItem('auralis_conversations', JSON.stringify(updated));
+      localStorage.setItem(historyKey, JSON.stringify(updated));
       return updated;
     });
   };
@@ -201,26 +187,15 @@ const Chat = () => {
 
   // Progressive reveal for smooth streaming UX
   const streamAssistantMessage = (fullText, baseMessages, meta = null) => {
-    const tokens = fullText.split(/(\s+)/);
-    let idx = 0;
-    const placeholder = { role: 'assistant', content: '', meta };
-    setMessages([...baseMessages, placeholder]);
-
-    const timer = setInterval(() => {
-      idx += 4;
-      const partial = tokens.slice(0, idx).join('');
-      const updated = [...baseMessages, { role: 'assistant', content: partial, meta }];
-      setMessages(updated);
-      if (idx >= tokens.length) {
-        clearInterval(timer);
-        saveConversationSnapshot(updated);
-      }
-    }, 18);
+    const updated = [...baseMessages, { role: 'assistant', content: fullText, meta }];
+    setMessages(updated);
+    saveConversationSnapshot(updated);
   };
 
   const dispatchChatRequest = async (conversationMessages) => {
     if (inFlightRef.current) return;
     inFlightRef.current = true;
+    setLastReplyModel(null);
     setLoading(true);
     setSlowNotice(false);
     setErrorMsg('');
@@ -231,11 +206,11 @@ const Chat = () => {
     const slowTimer = setTimeout(() => setSlowNotice(true), 8000);
 
     try {
-      const matchedModel = availableModels.find((m) => m.modelId === selectedModel);
+      const matchedModel = availableModels.find((m) => String(m.id) === selectedModel);
       const data = await sendGeneralChat({
         messages: conversationMessages.map((m) => ({ role: m.role, content: m.content })),
-        model: selectedModel || undefined,
-        providerId: matchedModel?.providerId || undefined,
+        model: matchedModel?.modelId,
+        providerId: matchedModel?.isManagedCloud ? 'managed-cloud' : matchedModel?.providerId,
         signal: controller.signal,
       });
 
@@ -253,6 +228,7 @@ const Chat = () => {
             }
           : null;
 
+      setLastReplyModel(selectedModel);
       streamAssistantMessage(data.reply, conversationMessages, meta);
     } catch (err) {
       if (err?.code !== 'ERR_CANCELED') {
@@ -371,62 +347,11 @@ const Chat = () => {
             </div>
 
             <div className="flex items-center space-x-2.5">
-              {(() => {
-                const isLocalOnline =
-                  readiness?.activeSource === 'local' ||
-                  Boolean(activeProviderInfo && ['ollama', 'lmstudio'].includes(activeProviderInfo.providerType) && activeProviderInfo.status === 'connected');
-                const isCloudOrByokOnline =
-                  Boolean(cloudStatus?.available) ||
-                  readiness?.activeSource === 'cloud' ||
-                  readiness?.activeSource === 'provider' ||
-                  Boolean(activeProviderInfo && !['ollama', 'lmstudio'].includes(activeProviderInfo.providerType)) ||
-                  (aiConnected && !isLocalOnline);
-                const isConnecting = aiChecking && !isCloudOrByokOnline && !isLocalOnline && !aiError;
-                const badgeClass = isCloudOrByokOnline
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
-                  : isLocalOnline
-                  ? 'bg-cyan-500/10 border-cyan-500/30 text-cyan-300'
-                  : isConnecting
-                  ? 'bg-sky-500/10 border-sky-500/30 text-sky-300'
-                  : aiError
-                  ? 'bg-rose-500/10 border-rose-500/30 text-rose-300'
-                  : 'bg-amber-500/10 border-amber-500/30 text-amber-300';
-                const dotClass = isCloudOrByokOnline
-                  ? 'bg-emerald-400'
-                  : isLocalOnline
-                  ? 'bg-cyan-400'
-                  : isConnecting
-                  ? 'bg-sky-400 animate-pulse'
-                  : aiError
-                  ? 'bg-rose-400'
-                  : 'bg-amber-400';
-                const label = isCloudOrByokOnline
-                  ? activeProviderInfo?.name ||
-                    (readiness?.activeProviderName && readiness.activeProviderName !== 'Unavailable'
-                      ? `Online • ${readiness.activeProviderName}`
-                      : 'Online • NVIDIA Cloud')
-                  : isLocalOnline
-                  ? `Online • ${activeProviderInfo?.name || readiness?.activeProviderName || 'Local Ollama'}`
-                  : isConnecting
-                  ? 'Connecting...'
-                  : aiError
-                  ? 'Config Error'
-                  : 'Offline';
-
-                const displayLabel =
-                  isCloudOrByokOnline && !label.startsWith('Online') ? `Online • ${label}` : label;
-
-                return (
-                  <span
-                    title={aiError || readiness?.verificationError || displayLabel}
-                    className={`hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-medium ${badgeClass}`}
-                  >
-                    <span className={`w-1.5 h-1.5 rounded-full ${dotClass}`} />
-                    <span>{displayLabel}</span>
-                  </span>
-                );
-              })()}
-
+              <span role="status" className="text-xs text-slate-300">
+                {errorMsg ? 'Request failed' : lastReplyModel && lastReplyModel === selectedModel
+                  ? 'Last reply received' : aiChecking ? 'Checking provider'
+                  : cloudStatus?.available ? 'Model catalog reachable' : 'Inference unverified'}
+              </span>
               <div className="flex items-center space-x-1.5 bg-zinc-950 border border-white/10 rounded-lg px-2.5 py-1 text-xs">
                 <Cpu className="w-3.5 h-3.5 text-cyan-400" />
                 <select
@@ -436,11 +361,11 @@ const Chat = () => {
                 >
                   {availableModels.length === 0 ? (
                     <option value={selectedModel} className="bg-zinc-900">
-                      {selectedModel || readiness?.activeModelId || 'Loading active model...'}
+                      {readiness?.activeModelId || 'Account default'}
                     </option>
                   ) : (
                     availableModels.map((m) => (
-                      <option key={m.id} value={m.modelId} className="bg-zinc-900">
+                      <option key={m.id} value={String(m.id)} className="bg-zinc-900">
                         {m.isManagedCloud ? `${m.modelId} (Cloud)` : m.modelId}
                       </option>
                     ))

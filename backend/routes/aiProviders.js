@@ -10,9 +10,10 @@ import {
   testProviderConnection,
   inferModelCapabilities,
   isLocalOrPrivateUrl,
+  isNvidiaCloudUrl,
   TASK_KEYS,
 } from '../services/aiProviderService.js';
-import { getManagedCloudStatus } from '../services/aiInitService.js';
+import { getManagedCloudStatus, isManagedCloudConfigured } from '../services/aiInitService.js';
 import {
   encryptSecret,
   decryptSecret,
@@ -173,10 +174,9 @@ const createProviderHandler = async (req, res) => {
       return res.status(400).json({ success: false, message: 'Base endpoint URL is required.' });
     }
     const adapter = getProviderAdapter(providerType, baseUrl);
-    const cloudStatus = getManagedCloudStatus();
-    const needsUserKey =
-      adapter.requiresApiKey ||
-      (providerType === 'nvidia-nemotron' && !cloudStatus.available);
+    const usesManagedKey = providerType === 'nvidia-nemotron' &&
+      isNvidiaCloudUrl(baseUrl) && isManagedCloudConfigured();
+    const needsUserKey = (adapter.requiresApiKey || providerType === 'nvidia-nemotron') && !usesManagedKey;
     if (needsUserKey && !String(apiKey || '').trim()) {
       return res.status(400).json({
         success: false,
@@ -386,6 +386,9 @@ const updateProviderHandler = async (req, res) => {
     }
 
     const models = await AIModel.find({ userId: req.userId, providerId: provider.id });
+    if (provider.isDefault && manualModelId.trim()) {
+      await syncDefaultTaskRouting(req.userId, provider.id, manualModelId.trim());
+    }
     res.json({
       success: true,
       message:
@@ -405,7 +408,7 @@ const updateProviderHandler = async (req, res) => {
   }
 };
 
-router.put('/:id', protect, updateProviderHandler);
+router.put('/:id(\\d+)', protect, updateProviderHandler);
 router.put('/configurations/:id', protect, updateProviderHandler);
 
 /**
