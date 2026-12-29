@@ -9,7 +9,6 @@ import axios from 'axios';
 import {
   User,
   Sun,
-  Moon,
   Cpu,
   Shield,
   Bell,
@@ -30,7 +29,7 @@ const TABS = [
 
 const Profile = () => {
   const { user, updateUser } = useAuth();
-  const { theme, setTheme } = useTheme();
+  const { palette, palettes, setTheme } = useTheme();
   const [activeTab, setActiveTab] = useState('profile');
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -188,33 +187,23 @@ const Profile = () => {
               <SurfaceCard className="p-6 space-y-5">
                 <div>
                   <h2 className="text-base font-bold text-white">Appearance & Accessibility</h2>
-                  <p className="text-xs text-zinc-400">Choose your preferred surface theme. Reduced-motion OS preferences are respected automatically.</p>
+                  <p className="text-xs text-zinc-400">Choose a palette for this browser. The toolbar switches between your last light and dark palettes.</p>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4 max-w-md">
-                  <button
-                    type="button"
-                    onClick={() => setTheme('dark')}
-                    className={`p-4 rounded-xl border text-left space-y-2 cursor-pointer ${
-                      theme === 'dark' ? 'border-violet-500 bg-violet-500/10' : 'border-white/10 bg-zinc-950/50'
-                    }`}
-                  >
-                    <Moon className="w-4 h-4 text-violet-400" />
-                    <div className="text-xs font-bold text-white">Obsidian Dark</div>
-                    <div className="text-[11px] text-zinc-400">Deep charcoal command center</div>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setTheme('light')}
-                    className={`p-4 rounded-xl border text-left space-y-2 cursor-pointer ${
-                      theme === 'light' ? 'border-violet-500 bg-violet-500/10' : 'border-white/10 bg-zinc-950/50'
-                    }`}
-                  >
-                    <Sun className="w-4 h-4 text-amber-400" />
-                    <div className="text-xs font-bold text-white">Studio Light</div>
-                    <div className="text-[11px] text-zinc-400">High-contrast daylight surface</div>
-                  </button>
+                <div className="palette-grid" role="group" aria-label="Color theme">
+                  {palettes.map(item => (
+                    <button key={item.id} type="button" className="palette-choice"
+                      aria-pressed={palette === item.id} onClick={() => setTheme(item.id)}>
+                      <span className="palette-sample" aria-hidden="true"
+                        style={{ backgroundColor: item.page, color: item.ink, '--sample-panel': item.panel, '--sample-action': item.action }}>
+                        <span>Aa</span><i /><i /><i />
+                      </span>
+                      <span className="palette-caption">
+                        {item.label}
+                        {palette === item.id && <CheckCircle2 size={18} aria-hidden="true" />}
+                      </span>
+                    </button>
+                  ))}
                 </div>
               </SurfaceCard>
             )}

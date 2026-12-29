@@ -1,4 +1,37 @@
 /* Paper, ink and the orbit motif shared by public and private screens. */
+:root[data-palette="midnight"] {
+  --ui-on-primary: #152641;
+  --ui-error: #FFB6B1;
+  --ui-warning: #FFDA98;
+  --ui-success: #9ADFC1;
+  --ui-heading-gradient: linear-gradient(105deg, #B6D9FF, #E1EEFF);
+}
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: .9rem;
+}
+.palette-choice {
+  background: var(--ui-panel);
+  border: var(--paper-edge);
+  border-radius: 1rem;
+  padding: .45rem;
+  text-align: left;
+  color: var(--ui-text);
+}
+.palette-choice:hover { background: var(--ui-secondary-hover); }
+.palette-choice[aria-pressed=true] { border-color: var(--ui-focus); box-shadow: 0 0 0 1px var(--ui-focus); }
+.palette-sample, .palette-caption { display: flex; align-items: center; }
+.palette-sample { padding: 1rem; border-radius: .7rem; font: 2.2rem var(--reading-face); }
+.palette-sample span { margin-right: auto; }
+.palette-sample i {
+  width: 1.75rem; height: 1.75rem; border-radius: 50%;
+  background: var(--sample-panel); border: 1px solid #8886;
+}
+.palette-sample i + i { margin-left: -.4rem; background: var(--sample-action); }
+.palette-sample i:last-child { background: currentColor; }
+.palette-caption { padding: .75rem .4rem .4rem; gap: .3rem; justify-content: space-between; font-weight: 600; font-size: .875rem; }
+.palette-caption svg { flex: none; }
 :root {
   --paper-edge: 1px solid var(--ui-border);
   --paper-depth: 0 1px 2px #19191908, 0 14px 38px -24px #19191938;
@@ -33,7 +66,7 @@
 .workspace-shell .rail-brand { gap: .7rem; }
 .workspace-shell .auralis-sidebar nav a { min-height: 44px; font-size: .875rem; }
 .workspace-shell .auralis-sidebar nav .auralis-nav-active.border {
-  background: var(--ui-primary); border-color: transparent; color: #fffefa; box-shadow: none;
+  background: var(--ui-primary); border-color: transparent; color: var(--ui-on-primary, #fffefa); box-shadow: none;
 }
 .workspace-shell .auralis-sidebar .auralis-nav-active svg { color: inherit; }
 .workspace-shell .auralis-nav-indicator { display: none; }

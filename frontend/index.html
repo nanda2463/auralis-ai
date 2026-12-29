@@ -7,16 +7,23 @@
     <script>
       // Older releases saved dark automatically. Only explicit v2 choices persist.
       (function () {
-        var theme = 'light';
+        var pages = {
+          light: '#F5F1E8', sage: '#F1F3E8', lavender: '#F3F0FA',
+          rose: '#F8EFE8', midnight: '#0C182C', dark: '#070b1b'
+        };
+        var palette = 'light';
         try {
-          if (localStorage.getItem('auralis-theme-v2') === 'dark') theme = 'dark';
+          var saved = localStorage.getItem('auralis-theme-v2');
+          if (Object.prototype.hasOwnProperty.call(pages, saved)) palette = saved;
         } catch {}
         var root = document.documentElement;
-        root.dataset.theme = theme;
-        root.classList.toggle('dark', theme === 'dark');
-        root.style.colorScheme = theme;
-        document.querySelector('meta[name="theme-color"]').content =
-          theme === 'dark' ? '#070b1b' : '#F5F1E8';
+        var dark = palette === 'dark' || palette === 'midnight';
+        root.dataset.palette = palette;
+        root.dataset.theme = dark ? 'dark' : 'light';
+        root.classList.toggle('dark', dark);
+        root.style.colorScheme = root.dataset.theme;
+        root.style.backgroundColor = pages[palette];
+        document.querySelector('meta[name="theme-color"]').content = pages[palette];
       })();
     </script>
     <style>html { background: #F5F1E8 } html.dark { background: #070b1b }</style>

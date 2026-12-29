@@ -41,7 +41,7 @@
 :is(.studio-switch,.studio-tools) button:hover { background: var(--ui-secondary-hover); }
 :is(.studio-switch,.studio-tools) button[aria-pressed=true], .studio-tools select:has(option:checked:not(:disabled)) {
   background: var(--ui-primary);
-  color: #fffefa;
+  color: var(--ui-on-primary, #fffefa);
 }
 :is(.studio-switch,.studio-tools) :focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .studio-layout {

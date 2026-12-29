@@ -200,7 +200,7 @@
 }
 
 .workspace-preview-sidebar .workspace-nav-active {
-  color: #fffefa;
+  color: var(--ui-on-primary, #fffefa);
   background: var(--ui-primary);
   border-color: var(--ui-primary);
 }
@@ -275,7 +275,7 @@
   padding: 6px 8px;
   background: var(--ui-primary);
   border-radius: 8px;
-  color: #fffefa;
+  color: var(--ui-on-primary, #fffefa);
   font-weight: 600;
 }
 
@@ -403,7 +403,7 @@
   gap: 7px;
   padding: 6px 10px;
   border-radius: 8px;
-  color: #fffefa;
+  color: var(--ui-on-primary, #fffefa);
   background: var(--ui-primary);
   font-size: .74rem;
 }

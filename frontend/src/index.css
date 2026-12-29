@@ -215,7 +215,7 @@
 }
 
 /* Shared paper surfaces and ink colors. */
-:root[data-theme="light"] {
+:root:is([data-theme="light"], [data-palette="midnight"]) {
   --ui-page: #F5F1E8;
   --ui-primary: #30343B;
   --ui-text: #242424;
@@ -243,29 +243,29 @@
   --ui-warning: #805319;
 }
 
-:root[data-theme="light"] body {
+:root:is([data-theme="light"], [data-palette="midnight"]) body {
   background: var(--ui-page);
   color: var(--ui-text);
   accent-color: var(--ui-primary);
 }
 
-:root[data-theme="light"] .btn-primary {
+:root:is([data-theme="light"], [data-palette="midnight"]) .btn-primary {
   color: var(--ui-panel);
   box-shadow: var(--ui-shadow-panel);
 }
 
-:root[data-theme="light"] .fixed > .living-scrim {
+:root:is([data-theme="light"], [data-palette="midnight"]) .fixed > .living-scrim {
   background: color-mix(in srgb, var(--ui-page) 98%, transparent);
   z-index: 1;
 }
 
-:root[data-theme="light"] :is(.auralis-sidebar, .auralis-topbar) {
+:root:is([data-theme="light"], [data-palette="midnight"]) :is(.auralis-sidebar, .auralis-topbar) {
   background: var(--ui-chrome);
   box-shadow: var(--ui-shadow-panel);
 }
 
 /* Keep the original overlaid controls legible on photographic scenes. */
-@scope (:root[data-theme="light"]) to (.scenic-dark-card) {
+@scope (:root:is([data-theme="light"], [data-palette="midnight"])) to (.scenic-dark-card) {
   :is(.card, .glass-panel, .aurora-panel, .auralis-dialog, [class*="shadow-"]:not([class*="shadow-none"])) {
     box-shadow: var(--ui-shadow-panel);
   }
