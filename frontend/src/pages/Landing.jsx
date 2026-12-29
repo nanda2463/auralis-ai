@@ -1,3 +1,5 @@
+import { MotionSelect } from '../context/MotionPreferences';
+import { OrbitPreview } from '../components/ui/MotionDetails';
 import Companion from '../components/Companion';
 import { Link } from 'react-router-dom';
 import {
@@ -121,7 +123,7 @@ export default function Landing() {
               <a className="btn-secondary landing-action" href="#workflow">Explore the tools <ArrowDown size={16} aria-hidden="true" /></a>
             </div>
           </div>
-          <ProductPreview />
+          <OrbitPreview><ProductPreview /></OrbitPreview>
         </section>
 
         <section id="workflow" className="landing-container landing-workflows" aria-labelledby="workflow-title">
@@ -201,6 +203,7 @@ export default function Landing() {
             {sections.map(([id, label]) => <a key={id} href={'#' + id}>{label}</a>)}
             {!user && <Link to="/login">Sign in</Link>}
           </nav>
+          <label className="motion-choice landing-motion">Motion <MotionSelect /></label>
           <small>© {new Date().getFullYear()} Auralis AI</small>
         </div>
       </footer>

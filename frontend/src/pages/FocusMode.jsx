@@ -253,7 +253,7 @@ const FocusMode = () => {
             </div>
 
             {/* Animated Ring Timer */}
-            <div className="relative w-72 h-72 flex items-center justify-center">
+            <div data-timer={status} className="aura-timer relative w-72 max-w-full aspect-square flex items-center justify-center">
               <svg className="w-full h-full -rotate-90" viewBox="0 0 240 240">
                 <circle cx="120" cy="120" r={radius} fill="none" stroke="rgba(148,163,184,0.22)" strokeWidth="8" />
                 <circle

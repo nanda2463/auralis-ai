@@ -1,3 +1,4 @@
+import { useMotionPreference } from '../context/MotionPreferences';
 import Companion from '../components/Companion';
 import { lazy, Suspense, useEffect, useRef, useState, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -31,9 +32,11 @@ import {
 const NeuralManifold3D = lazy(() => import('../components/three/NeuralManifold3D'));
 
 function StudyPearl({ coreState }) {
+  const moving = !useMotionPreference().quiet;
   const shell = useRef(null);
   const cursor = useRef(null);
   useEffect(() => {
+    if (!moving) return;
     const element = shell.current;
     let frame = 0;
     let x, y;
@@ -72,21 +75,14 @@ function StudyPearl({ coreState }) {
       window.removeEventListener('blur', reset);
       reset();
     };
-  }, []);
-  const [moving, setMoving] = useState(() => !window.matchMedia('(prefers-reduced-motion: reduce)').matches);
-  useEffect(() => {
-    const preference = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const update = () => setMoving(!preference.matches);
-    preference.addEventListener('change', update);
-    return () => preference.removeEventListener('change', update);
-  }, []);
-  const [saveData] = useState(() => Boolean(navigator.connection?.saveData));
+  }, [moving]);
+  const [saveData] = useState(() => Boolean(navigator.connection?.saveData || navigator.deviceMemory <= 2));
   const mark = <div className="w-full h-full flex items-center justify-center" aria-hidden="true">
     <div className="study-pearl-fallback"><span /></div>
   </div>;
   return (
     <div ref={shell} className="relative block aspect-square w-full" data-pearl-motion={moving ? 'on' : 'off'}>
-      {saveData ? mark : (
+      {saveData || !moving ? mark : (
         <Suspense fallback={mark}>
           <NeuralManifold3D coreState={coreState} moving={moving} cursor={cursor} />
         </Suspense>

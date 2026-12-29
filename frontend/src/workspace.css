@@ -138,7 +138,7 @@
   .workspace-shell .input-field { font-size: 1rem; }
   .thread-composer { margin-bottom: max(.75rem, env(safe-area-inset-bottom)); }
 }
-@media (prefers-reduced-motion: no-preference) {
+@scope (:root[data-motion="full"]) {
   [data-pearl-motion=on] .study-pearl-fallback::before { animation: orbit-tilt 7s ease-in-out infinite alternate; }
   [data-pearl-motion=on] .study-pearl-fallback::after { animation: orbit-tilt 9s ease-in-out infinite alternate-reverse; }
   .workspace-loader span { animation: paper-turn 1s linear infinite; }

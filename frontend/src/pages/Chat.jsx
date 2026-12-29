@@ -1,3 +1,4 @@
+import { Thinking } from '../components/ui/MotionDetails';
 import { useAuth } from '../context/AuthContext';
 import { accountKey, readHistory } from '../utils/accountStorage';
 import { useState, useRef, useEffect } from 'react';
@@ -505,16 +506,11 @@ const AccountChat = ({ historyKey }) => {
             {loading && (
               <div className="flex justify-start">
                 <div className="px-4 py-3 rounded-xl bg-zinc-950/80 border border-white/[0.08] flex items-center gap-3 text-xs text-zinc-300">
-                  <div className="flex space-x-1.5">
-                    <span className="w-1.5 h-1.5 bg-violet-400 rounded-full animate-bounce" />
-                    <span className="w-1.5 h-1.5 bg-violet-400 rounded-full animate-bounce delay-75" />
-                    <span className="w-1.5 h-1.5 bg-violet-400 rounded-full animate-bounce delay-150" />
-                  </div>
-                  <span>
+                  <Thinking>
                     {slowNotice
                       ? 'Still reasoning on cloud model (up to 90s)...'
                       : 'Generating response...'}
-                  </span>
+                  </Thinking>
                   <button
                     type="button"
                     onClick={() => abortRef.current?.abort()}

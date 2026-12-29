@@ -4,6 +4,7 @@ import axios from 'axios'
 import App from './App.jsx'
 import './index.css'
 import './workspace.css'
+import './motion.css'
 
 import { apiOrigin } from './utils/apiOrigin.js'
 

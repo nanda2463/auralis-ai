@@ -146,7 +146,7 @@ const NeuralShell = ({ children }) => {
               }`}
             >
               {active && (
-                <span className="auralis-nav-indicator absolute left-0 top-2 bottom-2 w-1 rounded-r-full bg-gradient-to-b from-cyan-400 to-violet-400" />
+                <span className="aura-nav-sweep" aria-hidden="true" />
               )}
               <Icon
                 className={`w-4 h-4 shrink-0 transition-colors ${
@@ -309,7 +309,7 @@ const NeuralShell = ({ children }) => {
           </header>
 
           {/* Main Page Content */}
-          <main className="flex-1 w-full">{children}</main>
+          <main key={location.pathname} className="aura-page flex-1 w-full">{children}</main>
         </div>
 
         {/* Auralis Intelligence Setup Onboarding Modal */}

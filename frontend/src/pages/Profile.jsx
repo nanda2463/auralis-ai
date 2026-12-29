@@ -3,6 +3,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { useTheme } from '../context/ThemeContext';
+import { MotionSelect, useMotionPreference } from '../context/MotionPreferences';
 import Navbar from '../components/Navbar';
 import { PageHeader, SurfaceCard } from '../components/ui/DesignSystem';
 import axios from 'axios';
@@ -30,6 +31,7 @@ const TABS = [
 const Profile = () => {
   const { user, updateUser } = useAuth();
   const { palette, palettes, setTheme } = useTheme();
+  const { quiet } = useMotionPreference();
   const [activeTab, setActiveTab] = useState('profile');
   const [name, setName] = useState(user?.name || '');
   const [email, setEmail] = useState(user?.email || '');
@@ -190,6 +192,12 @@ const Profile = () => {
                   <p className="text-xs text-zinc-400">Choose a palette for this browser. The toolbar switches between your last light and dark palettes.</p>
                 </div>
 
+                <label className="motion-choice">
+                  <span>Interface motion
+                    <small>{quiet ? 'Reduced motion is active' : 'Full motion is active'} on this browser.</small>
+                  </span>
+                  <MotionSelect />
+                </label>
                 <div className="palette-grid" role="group" aria-label="Color theme">
                   {palettes.map(item => (
                     <button key={item.id} type="button" className="palette-choice"

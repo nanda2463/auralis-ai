@@ -3,6 +3,25 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { palettes, oppositePalette, resolvePalette, applyPalette } from '../src/utils/palettes.js';
+
+test('motion follows the device before paint unless explicitly overridden', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)[1];
+  for (const choice of [null, 'system', 'full', 'reduced', 'invalid', 'blocked']) {
+    for (const matches of [true, false]) {
+      const root = { dataset: {}, style: {}, classList: { toggle() {} } };
+      const localStorage = { getItem(key) {
+        if (choice === 'blocked') throw new Error('Storage disabled');
+        return key === 'auralis-motion' ? choice : null;
+      } };
+      vm.runInNewContext(script, { localStorage, matchMedia: () => ({ matches }),
+        document: { documentElement: root, querySelector: () => ({}) } });
+      const manual = choice === 'full' || choice === 'reduced';
+      assert.equal(root.dataset.motionChoice, manual ? choice : 'system');
+      assert.equal(root.dataset.motion, manual ? choice : matches ? 'reduced' : 'full');
+    }
+  }
+});
 import { accountKey, readHistory } from '../src/utils/accountStorage.js';
 
 test('first paint migrates old defaults and honors subsequent explicit choices', () => {

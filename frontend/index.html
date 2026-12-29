@@ -17,6 +17,15 @@
           if (Object.prototype.hasOwnProperty.call(pages, saved)) palette = saved;
         } catch {}
         var root = document.documentElement;
+        var motion = 'system';
+        try {
+          var choice = localStorage.getItem('auralis-motion');
+          if (choice === 'full' || choice === 'reduced') motion = choice;
+        } catch {}
+        root.dataset.motionChoice = motion;
+        root.dataset.motion = motion === 'system'
+          ? (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches ? 'reduced' : 'full')
+          : motion;
         var dark = palette === 'dark' || palette === 'midnight';
         root.dataset.palette = palette;
         root.dataset.theme = dark ? 'dark' : 'light';

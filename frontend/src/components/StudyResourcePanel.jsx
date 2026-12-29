@@ -1,3 +1,4 @@
+import { Skeleton } from './ui/MotionDetails';
 import { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { UploadCloud, FileText, Trash2, CheckSquare } from 'lucide-react';
@@ -168,7 +169,10 @@ const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
           }}>Try again</button>
         </div>
       )}
-      {libraryState === 'loading' && <p role="status" className="text-sm py-3">Loading files…</p>}
+      {libraryState === 'loading' && <div role="status" className="py-3 space-y-3">
+        <span className="sr-only">Loading files…</span>
+        <Skeleton className="h-10" /><Skeleton className="h-10 w-4/5" />
+      </div>}
       {resources.length === 0 && libraryState === 'ready' ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center py-6 px-2 rounded-xl bg-white/[0.02] border border-white/[0.06]">
           <CheckSquare className="w-5 h-5 text-slate-500 mb-2" />

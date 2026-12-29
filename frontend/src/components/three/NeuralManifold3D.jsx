@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
+import { Component, useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
 
 const STATE_PALETTES = {
@@ -75,17 +76,16 @@ const pearlFragment = `
   }
 `;
 
-const NeuralManifold3D = ({
+const PearlScene = ({
   coreState = 'idle',
   active = false,
   moving = true,
   cursor,
   audioAmplitude = 0,
-  className = '',
 }) => {
-  const containerRef = useRef(null);
-  const [webglUnavailable, setWebglUnavailable] = useState(false);
-
+  const { scene, gl } = useThree();
+  const tick = useRef(null);
+  useFrame((_, dt) => tick.current?.(Math.min(dt, .08)));
   const resolvedState = active && coreState === 'idle' ? 'active_study' : coreState;
   const targetCfgRef = useRef(STATE_PALETTES[resolvedState] || STATE_PALETTES.idle);
   const motionRef = useRef(moving);
@@ -101,38 +101,8 @@ const NeuralManifold3D = ({
   }, [audioAmplitude]);
 
   useEffect(() => {
-    const container = containerRef.current;
-    if (!container) return;
-
-    const initW = container.clientWidth || 300;
-    const initH = container.clientHeight || 260;
-
-    let renderer;
-    try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        alpha: true,
-        powerPreference: 'low-power',
-      });
-    } catch {
-      setWebglUnavailable(true);
-      return;
-    }
-
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setSize(initW, initH, false);
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
-    renderer.domElement.style.display = 'block';
-    renderer.domElement.style.width = '100%';
-    renderer.domElement.style.height = '100%';
-    renderer.domElement.style.touchAction = 'none';
-    container.replaceChildren(renderer.domElement);
-
-    const scene = new THREE.Scene();
-    const camera = new THREE.PerspectiveCamera(36, initW / initH, 0.1, 50);
-    camera.position.z = 4.35;
-
+    const container = gl.domElement;
+    gl.toneMappingExposure = 1.15;
     const rootGroup = new THREE.Group();
     const shellGroup = new THREE.Group();
     scene.add(rootGroup);
@@ -165,6 +135,12 @@ const NeuralManifold3D = ({
     orbit.add(track);
     // The pearl follows the pointer. Its orbit has a separate world transform.
     scene.add(orbit);
+    const halo = new THREE.Mesh(
+      new THREE.TorusGeometry(1.09, .0045, 6, 112),
+      new THREE.MeshBasicMaterial({ color: 0xffedc5, transparent: true, opacity: .72 })
+    );
+    halo.rotation.order = 'ZXY';
+    scene.add(halo);
 
     // Interactive drag-to-rotate + inertial damping + hover tilt
     let isDragging = false;
@@ -212,53 +188,10 @@ const NeuralManifold3D = ({
     container.addEventListener('pointerup', onPointerUp);
     container.addEventListener('pointercancel', onPointerUp);
 
-    const updateSize = () => {
-      const w = container.clientWidth;
-      const h = container.clientHeight;
-      if (!w || !h) return;
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h, false);
-    };
-
-    const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateSize) : null;
-    resizeObserver?.observe(container);
-    window.addEventListener('resize', updateSize);
-
-    let isVisible = true;
-    const intersectionObserver =
-      typeof IntersectionObserver !== 'undefined'
-        ? new IntersectionObserver(([entry]) => {
-            isVisible = entry?.isIntersecting ?? true;
-          })
-        : null;
-    intersectionObserver?.observe(container);
-
-    let contextLost = false;
-    const onContextLost = (e) => {
-      e.preventDefault();
-      contextLost = true;
-    };
-    const onContextRestored = () => {
-      contextLost = false;
-    };
-    renderer.domElement.addEventListener('webglcontextlost', onContextLost);
-    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
-
-    let rafId = 0;
     let elapsed = 0;
     let smoothAudio = 0;
-    const clock = new THREE.Clock();
-
-    const renderFrame = () => {
-      rafId = requestAnimationFrame(renderFrame);
-      if (document.hidden || !isVisible || contextLost) {
-        clock.getDelta();
-        return;
-      }
-
+    tick.current = dt => {
       const reduceMotion = !motionRef.current;
-      const dt = Math.min(clock.getDelta(), 0.1);
       const activeCfg = targetCfgRef.current;
       const lerp = Math.min(1, dt * 4);
       const motionScale = reduceMotion ? 0 : 1;
@@ -313,47 +246,65 @@ const NeuralManifold3D = ({
       orbit.rotation.z = -0.28 + motionScale * 0.38 * Math.sin(elapsed * 0.66);
       shellGroup.rotation.set(userRotX + motionScale * hoverTiltX, userRotY + motionScale * hoverTiltY, 0);
       orbit.rotation.x = 1.01 + motionScale * 0.09 * Math.cos(elapsed * 0.91);
-      renderer.render(scene, camera);
+      halo.rotation.x = 1.23 + motionScale * .13 * Math.sin(elapsed * .83);
+      halo.rotation.z = .58 + motionScale * .43 * Math.cos(elapsed * .54);
+      halo.material.opacity = .52 + .22 * joy + .16 * smoothAudio;
     };
 
-    rafId = requestAnimationFrame(renderFrame);
+
 
     return () => {
-      cancelAnimationFrame(rafId);
+      tick.current = null;
       container.removeEventListener('pointerdown', onPointerDown);
       container.removeEventListener('pointermove', onPointerMove);
       container.removeEventListener('pointerup', onPointerUp);
       container.removeEventListener('pointercancel', onPointerUp);
-      window.removeEventListener('resize', updateSize);
-      resizeObserver?.disconnect();
-      intersectionObserver?.disconnect();
-      renderer.domElement.removeEventListener('webglcontextlost', onContextLost);
-      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored);
-
-      [pearl.geometry, track.geometry, bead, pearl.material, gold]
+      scene.remove(rootGroup, orbit, halo);
+      [pearl.geometry, track.geometry, bead, pearl.material, gold, halo.geometry, halo.material]
         .forEach(resource => resource.dispose());
-      renderer.dispose();
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement);
-      }
     };
-  }, [cursor]);
-
-  if (webglUnavailable) {
-    return (
-      <div className={`w-full h-full min-h-[220px] flex items-center justify-center ${className}`}>
-        <div className="study-pearl-fallback" aria-hidden="true"><span /></div>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      ref={containerRef}
-      title="Tap to say hello or drag to spin Auralis’s shell"
-      className={`w-full h-full cursor-grab active:cursor-grabbing select-none ${className}`}
-    />
-  );
+  }, [cursor, gl, scene]);
+  return null;
 };
 
-export default NeuralManifold3D;
+const fallback = <div className="w-full h-full grid place-items-center" aria-hidden="true">
+  <div className="study-pearl-fallback"><span /></div>
+</div>;
+
+class OrbBoundary extends Component {
+  state = { failed: false };
+  static getDerivedStateFromError() { return { failed: true }; }
+  render() { return this.state.failed ? fallback : this.props.children; }
+}
+
+export default function NeuralManifold3D({ className = '', moving = true, ...props }) {
+  const host = useRef(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    let inView = true;
+    const sync = () => setVisible(inView && !document.hidden);
+    const observer = typeof IntersectionObserver !== 'undefined' && new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      sync();
+    });
+    if (observer) observer.observe(host.current);
+    document.addEventListener('visibilitychange', sync);
+    sync();
+    return () => {
+      if (observer) observer.disconnect();
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, []);
+  return (
+    <div ref={host} title="Tap to say hello or drag to spin Auralis’s shell"
+      className={'w-full h-full cursor-grab active:cursor-grabbing select-none touch-none ' + className}>
+      <OrbBoundary>
+        <Canvas fallback={fallback} dpr={[1, 1.5]} gl={{ powerPreference: 'low-power', alpha: true }}
+          camera={{ fov: 36, position: [0, 0, 4.35], near: .1, far: 50 }}
+          frameloop={visible && moving ? 'always' : 'demand'}>
+          <PearlScene {...props} moving={moving} />
+        </Canvas>
+      </OrbBoundary>
+    </div>
+  );
+}

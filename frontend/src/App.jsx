@@ -1,6 +1,6 @@
 import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { MotionConfig } from 'framer-motion';
+import { MotionPreferences } from './context/MotionPreferences';
 import { AuthProvider } from './context/AuthContext';
 import { EmotionProvider } from './context/EmotionContext';
 import { ThemeProvider } from './context/ThemeContext';
@@ -47,7 +47,7 @@ const ProtectedPage = ({ children }) => (
 function App() {
   return (
     <ThemeProvider>
-      <MotionConfig reducedMotion="user">
+      <MotionPreferences>
         <AuthProvider>
           <EmotionProvider>
             <EnvironmentProvider>
@@ -84,7 +84,7 @@ function App() {
             </EnvironmentProvider>
           </EmotionProvider>
         </AuthProvider>
-      </MotionConfig>
+      </MotionPreferences>
     </ThemeProvider>
   );
 }

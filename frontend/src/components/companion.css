@@ -92,7 +92,7 @@
 .companion-trigger:hover i, .companion-face[data-state=ai_response] i {
   width: 6px; height: 5px; background: none; box-shadow: none; border-top: 2px solid #fffefa;
 }
-@media (prefers-reduced-motion: no-preference) {
+@scope (:root[data-motion="full"]) {
   .companion-trigger .companion-face::before { animation: companion-orbit 5s ease-in-out infinite alternate; }
   .companion-face { animation: companion-float 3.5s ease-in-out infinite; }
   .companion-glass i { animation: companion-blink 5s ease-in-out infinite; }

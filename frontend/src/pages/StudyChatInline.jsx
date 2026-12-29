@@ -1,3 +1,4 @@
+import { Thinking } from '../components/ui/MotionDetails';
 import { useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import { Send, RefreshCw, AlertCircle } from 'lucide-react';
@@ -193,9 +194,9 @@ const StudyChatInline = ({ errorSetter, axios }) => {
 
         {loading && (
           <div className="flex items-center justify-between gap-2 text-slate-400 text-xs px-1">
-            <span className="animate-pulse">
+            <Thinking>
               {slowNotice ? 'Reasoning with cloud tutor (up to 90s)...' : 'Thinking...'}
-            </span>
+            </Thinking>
             <button
               type="button"
               onClick={() => abortRef.current?.abort()}

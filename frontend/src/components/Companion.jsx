@@ -1,3 +1,5 @@
+import { useMotionPreference } from '../context/MotionPreferences';
+import { Thinking } from './ui/MotionDetails';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
@@ -38,6 +40,7 @@ function Orb({ children, signedIn, path }) {
   const trigger = useRef(null);
   const dialog = useRef(null);
   const start = useRef(null);
+  const { quiet } = useMotionPreference();
   const request = useRef(null);
   const transcript = useRef(null);
   const [draft, setDraft] = useState('');
@@ -51,7 +54,7 @@ function Orb({ children, signedIn, path }) {
   }, [messages, busy, error]);
 
   useEffect(() => {
-    if (children) return;
+    if (children || quiet) return;
     const el = trigger.current;
     let frame = 0;
     let x, y;
@@ -75,7 +78,7 @@ function Orb({ children, signedIn, path }) {
       cancelAnimationFrame(frame);
       window.removeEventListener('pointermove', move, true);
     };
-  }, [children]);
+  }, [children, quiet]);
 
   const close = () => {
     request.current?.abort();
@@ -138,7 +141,7 @@ function Orb({ children, signedIn, path }) {
         <div className="companion-messages" ref={transcript} role="log" aria-label="Quick conversation">
           <p>{guidance[path] || 'What can I help you work through?'}</p>
           {messages.map((m, i) => <p key={i} data-role={m.role}>{m.content}</p>)}
-          {busy && <p>Thinking…</p>}
+          {busy && <p><Thinking>Thinking…</Thinking></p>}
           {error && <p role="alert">{error} <Link to="/ai-models">AI Model Manager</Link></p>}
         </div>
         {signedIn ? <>
