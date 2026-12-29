@@ -41,6 +41,7 @@ const StudyMode = () => {
 
   // Resource-based (Gemini + uploads)
   const [askQuestion, setAskQuestion] = useState('');
+  const questionField = useRef(null);
   const [askResult, setAskResult] = useState(null);
   const [fromNotesTopic, setFromNotesTopic] = useState('');
   const [fromNotesResult, setFromNotesResult] = useState(null);
@@ -320,7 +321,7 @@ const StudyMode = () => {
           </header>
 
           {error && (
-            <div className="p-3 bg-rose-950/60 border border-rose-500/40 rounded-xl text-rose-200 text-xs">
+            <div className="studio-error" role="alert">
               {error}
             </div>
           )}
@@ -352,19 +353,22 @@ const StudyMode = () => {
               <div className="glass-panel studio-paper">
                 {activeTab === 'ask' && (
                   <div className="flex flex-col flex-1">
-                    <h2 className="text-xl font-semibold mb-2">Ask your notes</h2>
-                    <p className="text-slate-400 text-xs mb-3.5">
-                      Your configured AI model answers using the documents selected in the Resource Library.
+                    <h2 className="studio-title"><label htmlFor="notes-question">Ask your notes</label></h2>
+                    <p className="studio-hint" id="notes-context">
+                      {selectedResourceIds.length ? 'Auralis will use your selected documents.' : 'Select files in the library to narrow your question to specific sources.'}
                     </p>
-                    <form onSubmit={handleAskResources} className="space-y-3.5">
+                    <form onSubmit={handleAskResources} className="studio-question">
                       <textarea
+                        id="notes-question"
+                        ref={questionField}
+                        aria-describedby="notes-context"
                         value={askQuestion}
                         onChange={(e) => setAskQuestion(e.target.value)}
                         className="input-field min-h-[175px]"
-                        placeholder="Ask about concepts, formulas, or sections in your uploaded notes..."
+                        placeholder="What would you like to understand?"
                         required
                       />
-                      <div className="flex flex-wrap gap-1.5">
+                      <div className="studio-prompts">
                         {[
                           'Summarize key concepts',
                           'Explain formulas & derivations',
@@ -373,23 +377,23 @@ const StudyMode = () => {
                           <button
                             key={chip}
                             type="button"
-                            onClick={() => setAskQuestion(chip)}
-                            className="px-2.5 py-1 rounded-full bg-white/[0.05] hover:bg-violet-500/20 border border-white/10 text-[11px] text-slate-300 hover:text-white transition-colors"
+                            onClick={() => { setAskQuestion(chip); questionField.current?.focus(); }}
                           >
                             {chip}
                           </button>
                         ))}
                       </div>
-                      <button type="submit" disabled={loading} className="btn-primary">
-                        {loading ? 'Analyzing...' : 'Ask Auralis AI'}
+                      <button type="submit" disabled={loading || !askQuestion.trim()} className="btn-primary">
+                        {loading ? 'Analyzing…' : 'Ask Auralis'}
                       </button>
                     </form>
                     {askResult && (
-                      <div className="mt-6 pt-4 border-t border-white/[0.08] space-y-2.5">
-                        <p className="text-[11px] font-mono text-cyan-400">
-                          Sources: {askResult.resourcesUsed?.map((r) => r.originalName).join(', ')}
-                        </p>
-                        <p className="text-sm text-slate-200 whitespace-pre-wrap leading-relaxed">{askResult.answer}</p>
+                      <div className="studio-answer" role="status">
+                        <h3 className="font-semibold">Auralis</h3>
+                        <p className="whitespace-pre-wrap">{askResult.answer}</p>
+                        {!!askResult.resourcesUsed?.length && <p className="studio-hint">
+                          Sources: {askResult.resourcesUsed.map((r) => r.originalName).join(', ')}
+                        </p>}
                       </div>
                     )}
                   </div>
