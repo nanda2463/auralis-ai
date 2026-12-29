@@ -381,15 +381,15 @@ const Dashboard = () => {
                 </Link>
               </div>
 
-              <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white drop-shadow-md">
+              <h1 className="welcome-title text-white drop-shadow-md">
                 {getGreeting()},{' '}
                 <span className="text-[#F5F1E8]">
                   {user?.name?.split(' ')[0] || 'Explorer'}
                 </span>{' '}
-                👋
+
               </h1>
               <p className="text-sm sm:text-base text-slate-200/90 mt-2 max-w-md drop-shadow">
-                Your study universe is ready.
+                Pick a topic, ask a question or settle into a focus session.
               </p>
             </div>
 

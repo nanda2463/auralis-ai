@@ -1,3 +1,4 @@
+import { Panel, PanelGroup, PanelResizeHandle } from 'react-resizable-panels';
 import { useState, useEffect, useRef } from 'react';
 import './study-studio.css';
 import axios from 'axios';
@@ -327,6 +328,8 @@ const StudyMode = () => {
           )}
 
           <div className="studio-layout" data-panel={panel}>
+            <PanelGroup direction="horizontal" className="studio-split">
+              <Panel defaultSize={36} minSize={32} maxSize={52} className="studio-side">
             <aside className="studio-library">
               <StudyResourcePanel selectedIds={selectedResourceIds} onSelectionChange={setSelectedResourceIds} />
               <button className="studio-continue btn-primary" type="button" onClick={() => setPanel('workspace')}>
@@ -334,6 +337,14 @@ const StudyMode = () => {
               </button>
             </aside>
 
+            <aside className="studio-tutor glass-panel">
+              <h2 className="text-lg font-semibold">Study tutor</h2>
+              <p>Ask for a hint, a worked example or a simpler explanation.</p>
+              <StudyChatInline errorSetter={setError} axios={axios} />
+            </aside>
+              </Panel>
+              <PanelResizeHandle className="studio-grip" aria-label="Resize study panels" />
+              <Panel minSize={48} className="studio-content">
             <section className="studio-workspace" aria-label="Study workspace">
               <div className="studio-tools" role="group" aria-label="Study tools">
                 {TABS.filter(tab => tab.resource).map(({ id, icon: Icon, label }) => (
@@ -862,11 +873,8 @@ const StudyMode = () => {
 
               </div>
             </section>
-            <aside className="studio-tutor glass-panel">
-              <h2 className="text-lg font-semibold">Study tutor</h2>
-              <p>Ask for a hint, a worked example or a simpler explanation.</p>
-              <StudyChatInline errorSetter={setError} axios={axios} />
-            </aside>
+              </Panel>
+            </PanelGroup>
           </div>
         </div>
       </div>

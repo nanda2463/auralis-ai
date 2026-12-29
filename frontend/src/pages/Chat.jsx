@@ -111,7 +111,7 @@ const AccountChat = ({ historyKey }) => {
   const [slowNotice, setSlowNotice] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
   const [lastFailedMessages, setLastFailedMessages] = useState(null);
-  const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
   const [attachedFile, setAttachedFile] = useState(null); // { name, content }
   const [availableModels, setAvailableModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState('');
@@ -123,6 +123,7 @@ const AccountChat = ({ historyKey }) => {
   const activeProviderInfo = providers.find((provider) => provider.id === selectedModelInfo?.providerId);
 
   const bottomRef = useRef(null);
+  const composerRef = useRef(null);
   const fileInputRef = useRef(null);
   const inFlightRef = useRef(false);
   const abortRef = useRef(null);
@@ -323,22 +324,23 @@ const AccountChat = ({ historyKey }) => {
   };
 
   return (
-    <div className="min-h-screen flex flex-col">
+    <div className="assistant-room flex flex-col">
       <Navbar />
 
-      <div className="flex-1 max-w-7xl mx-auto w-full px-4 sm:px-6 lg:px-8 py-6 flex gap-5 h-[calc(100vh-3.5rem)]">
+      <div className="relative min-h-0 flex-1 max-w-7xl mx-auto w-full px-2 sm:px-5 py-3 flex gap-4">
         {/* Left Conversation History Sidebar */}
         {sidebarOpen && (
-          <aside className="hidden md:flex w-64 shrink-0 flex-col rounded-xl bg-zinc-900/75 border border-white/[0.08] p-3 space-y-3">
+          <aside className="thread-list flex w-64 shrink-0 flex-col rounded-xl bg-zinc-900/75 border border-white/[0.08] p-3 space-y-3">
             <button
               type="button"
-              onClick={startNewChat}
+              onClick={() => { startNewChat(); if (window.innerWidth < 768) setSidebarOpen(false); }}
               className="btn-primary w-full justify-start space-x-2"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>New Conversation</span>
             </button>
 
+            <button className="md:hidden btn-secondary w-full" type="button" onClick={() => setSidebarOpen(false)}>Back to chat</button>
             <div className="text-[10px] font-mono uppercase tracking-wider text-zinc-500 px-1 pt-1">
               Recent Threads
             </div>
@@ -354,6 +356,7 @@ const AccountChat = ({ historyKey }) => {
                     onClick={() => {
                       setActiveConvId(c.id);
                       setMessages(c.messages);
+                      if (window.innerWidth < 768) setSidebarOpen(false);
                     }}
                     className={`w-full text-left px-2.5 py-2 rounded-lg text-xs truncate flex items-center space-x-2 transition cursor-pointer ${
                       c.id === activeConvId
@@ -371,15 +374,15 @@ const AccountChat = ({ historyKey }) => {
         )}
 
         {/* Central Conversational Workspace */}
-        <section className="flex-1 flex flex-col rounded-xl bg-zinc-900/75 border border-white/[0.08] overflow-hidden">
+        <section className="thread-room min-w-0 flex-1 flex flex-col rounded-xl bg-zinc-900/75 border border-white/[0.08] overflow-hidden">
           {/* Header Bar */}
           <div className="px-4 py-3 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center space-x-2.5">
               <button
                 type="button"
                 onClick={() => setSidebarOpen((v) => !v)}
-                className="hidden md:inline-flex p-1.5 rounded-lg bg-zinc-950 border border-white/10 text-zinc-400 hover:text-white cursor-pointer"
-                title="Toggle History"
+                className="inline-flex p-1.5 rounded-lg bg-zinc-950 border border-white/10 text-zinc-400 hover:text-white cursor-pointer"
+                title="Toggle History" aria-expanded={sidebarOpen}
               >
                 {sidebarOpen ? <PanelLeftClose className="w-4 h-4" /> : <PanelLeftOpen className="w-4 h-4" />}
               </button>
@@ -387,7 +390,7 @@ const AccountChat = ({ historyKey }) => {
               <h1 className="text-sm font-bold text-white">AI Assistant</h1>
             </div>
 
-            <div className="flex items-center space-x-2.5">
+            <div className="thread-actions flex items-center gap-2">
               {(() => {
                 const isVerified = Boolean(
                   activeProviderInfo?.status === 'connected' &&
@@ -445,7 +448,7 @@ const AccountChat = ({ historyKey }) => {
               <div className="flex items-center space-x-1.5 bg-zinc-950 border border-white/10 rounded-lg px-2.5 py-1 text-xs">
                 <Cpu className="w-3.5 h-3.5 text-cyan-400" />
                 <select
-                  value={selectedModel}
+                  aria-label="AI model" value={selectedModel}
                   onChange={(e) => changeSelection(e.target.value)}
                   disabled={savingSelection || loading}
                   className="bg-transparent text-xs font-mono text-zinc-200 focus:outline-none max-w-[230px]"
@@ -478,7 +481,7 @@ const AccountChat = ({ historyKey }) => {
           </div>
 
           {/* Messages Stream */}
-          <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
+          <div role="log" aria-label="Conversation" className="thread-stream flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
             {messages.map((msg, i) => (
               <motion.div
                 key={i}
@@ -487,11 +490,7 @@ const AccountChat = ({ historyKey }) => {
                 className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
               >
                 <div
-                  className={`max-w-[85%] sm:max-w-[75%] px-4 py-3 rounded-xl border ${
-                    msg.role === 'user'
-                      ? 'bg-violet-600/20 border-violet-500/40 text-white'
-                      : 'bg-zinc-950/80 border-white/[0.08] text-zinc-200'
-                  }`}
+                  className="thread-message" data-author={msg.role}
                 >
                   <MessageContent content={msg.content} />
                   {import.meta.env.DEV && msg.meta && (
@@ -545,16 +544,26 @@ const AccountChat = ({ historyKey }) => {
                 )}
               </div>
             )}
+            {messages.length === 1 && messages[0].role === 'assistant' && !loading && !input && !attachedFile && (
+              <div className="starter-row" role="group" aria-label="Start with a prompt">
+                {['Explain a concept', 'Plan my revision', 'Quiz me'].map((topic, i) => (
+                  <button type="button" key={topic} onClick={() => {
+                    setInput(['Explain this concept with a worked example: ', 'Help me plan my revision for ', 'Quiz me one question at a time on '][i]);
+                    composerRef.current?.focus();
+                  }}>{topic}</button>
+                ))}
+              </div>
+            )}
             <div ref={bottomRef} />
           </div>
 
           {/* Composer */}
-          <form onSubmit={sendMessage} className="p-4 border-t border-white/[0.08] bg-zinc-950/60 space-y-2">
+          <form onSubmit={sendMessage} className="thread-composer space-y-2">
             {attachedFile && (
               <div className="inline-flex items-center space-x-2 px-2.5 py-1 rounded-md bg-violet-500/15 border border-violet-500/30 text-xs text-violet-200">
                 <Paperclip className="w-3 h-3" />
                 <span className="font-mono">{attachedFile.name}</span>
-                <button type="button" onClick={() => setAttachedFile(null)} className="hover:text-white">
+                <button type="button" aria-label="Remove attachment" onClick={() => setAttachedFile(null)} className="hover:text-white">
                   <X className="w-3 h-3" />
                 </button>
               </div>
@@ -578,22 +587,22 @@ const AccountChat = ({ historyKey }) => {
               </button>
 
               <textarea
-                rows={1}
+                ref={composerRef} rows={1}
                 value={input}
                 onChange={(e) => setInput(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && !e.shiftKey) {
+                  if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
                     e.preventDefault();
                     sendMessage();
                   }
                 }}
-                placeholder="Ask anything... (Enter to send, Shift+Enter for newline)"
+                aria-label="Message Auralis" placeholder="Ask Auralis…"
                 className="input-field resize-none py-2.5 flex-1"
               />
 
               <button
                 type="submit"
-                disabled={loading || (!input.trim() && !attachedFile)}
+                aria-label="Send message" disabled={loading || (!input.trim() && !attachedFile)}
                 className="btn-primary py-2.5 px-4 disabled:opacity-40"
               >
                 <Send className="w-4 h-4" />

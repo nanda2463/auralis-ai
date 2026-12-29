@@ -46,7 +46,7 @@
 :is(.studio-switch,.studio-tools) :focus-visible { outline: 2px solid var(--ui-focus); outline-offset: 2px; }
 .studio-layout {
   display: grid;
-  grid-template-columns: minmax(19rem, 29%) minmax(0, 1fr);
+  grid-template-columns: minmax(0,1fr);
   gap: clamp(1rem, 2vw, 2rem);
   align-items: start;
   overflow-wrap: anywhere;
@@ -83,13 +83,23 @@
 .studio-paper .text-xs { font-size: .875rem; line-height: 1.55; }
 .studio-tutor { grid-row: 1; display: flex; flex-direction: column; }
 .studio-tutor > p { margin-bottom: 1.25rem; }
-@media (max-width: 1120px) {
+.studio-layout .studio-split { height: auto !important; align-items: stretch; }
+.studio-split > [data-panel] { overflow: visible !important; }
+.studio-grip { display: grid; width: 1.65rem; place-items: center; touch-action: none; }
+.studio-grip::before { content: ''; height: 2.5rem; width: 6px; background: var(--ui-muted); border-radius: 5px; }
+.studio-grip:is(:hover,:focus-visible,[data-resize-handle-state=drag])::before { background: var(--ui-text); }
+[data-panel=workspace] :is(.studio-side,.studio-grip) { display: none; }
+@media (max-width: 1220px) {
+  .studio-grip, .studio-layout:not([data-panel=workspace]) .studio-content { display: none; }
   .studio-layout { grid-template-columns: minmax(0,1fr); }
   .studio-layout:not([data-panel=workspace]) .studio-workspace { display: none; }
   .studio-library { display: grid; gap: 1rem; }
   .studio-layout .studio-continue { display: flex; justify-content: center; }
 }
-@container (max-width: 46rem) {
+@container (min-width: 36rem) and (max-width: 46rem) {
+  .studio-tools button { flex-direction: column; padding: .5rem .2rem; font-size: .8125rem; }
+}
+@container (max-width: 36rem) {
   .studio-tools { grid-template-columns: repeat(2,minmax(0,1fr)); }
   .studio-tools select { grid-column: 1 / -1; width: 100%; }
 }

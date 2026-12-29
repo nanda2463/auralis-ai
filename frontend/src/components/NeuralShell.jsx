@@ -1,3 +1,4 @@
+import * as Dialog from '@radix-ui/react-dialog';
 import Companion from './Companion';
 import { createContext, useContext, useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
@@ -8,7 +9,7 @@ import { useNeural } from '../context/NeuralContext';
 import AuralisLogo from './AuralisLogo';
 import AuralisIntelligenceSetup from './AuralisIntelligenceSetup';
 import {
-  Home,
+  Home, PanelLeft,
   MessageSquare,
   BookOpen,
   Clock,
@@ -20,7 +21,7 @@ import {
   FolderKanban,
   Settings,
   Search,
-  Bell,
+  Mountain,
   Sun,
   Moon,
   LogOut,
@@ -78,6 +79,12 @@ const NeuralShell = ({ children }) => {
 
   const [cmdOpen, setCmdOpen] = useState(false);
   const [cmdQuery, setCmdQuery] = useState('');
+  const [compact, setCompact] = useState(() => {
+    try { return sessionStorage.getItem('auralis:compact') === '1'; } catch { return false; }
+  });
+  useEffect(() => {
+    try { sessionStorage.setItem('auralis:compact', compact ? '1' : '0'); } catch { /* Optional preference. */ }
+  }, [compact]);
   const [mobileOpen, setMobileOpen] = useState(false);
 
   useEffect(() => {
@@ -117,11 +124,10 @@ const NeuralShell = ({ children }) => {
       {/* Brand Header */}
       <Link
         to="/dashboard"
-        className="flex flex-col items-center text-center px-4 pt-6 pb-5 border-b border-white/[0.08]"
+        aria-label="Auralis home" className="rail-brand flex items-center px-4 py-5 border-b border-white/[0.08]"
       >
-        <AuralisLogo className="w-11 h-11 mb-2 transition-transform hover:scale-105" />
+        <AuralisLogo className="w-9 h-9 transition-transform hover:scale-105" />
         <div className="text-base font-bold tracking-tight text-white">Auralis AI</div>
-        <div className="text-[11px] text-slate-400 mt-0.5">Your Cognitive Workspace</div>
       </Link>
 
       {/* Main Nav Links */}
@@ -132,7 +138,7 @@ const NeuralShell = ({ children }) => {
           return (
             <Link
               key={item.path}
-              to={item.path}
+              to={item.path} title={item.label} aria-label={item.label} aria-current={active ? "page" : undefined}
               className={`group relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-all duration-200 ${
                 active
                   ? 'auralis-nav-active text-white bg-gradient-to-r from-violet-600/35 via-indigo-500/20 to-transparent border border-violet-400/40 shadow-[0_0_20px_rgba(139,92,246,0.22)]'
@@ -156,7 +162,7 @@ const NeuralShell = ({ children }) => {
       {/* Bottom Settings & Sign Out */}
       <div className="p-3 border-t border-white/[0.08] space-y-1">
         <Link
-          to="/profile"
+          to="/profile" title="Settings" aria-label="Settings"
           className={`flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-[13px] font-medium transition-all ${
             location.pathname === '/profile'
               ? 'text-white bg-violet-600/30 border border-violet-400/40'
@@ -167,7 +173,7 @@ const NeuralShell = ({ children }) => {
           <span>Settings</span>
         </Link>
         <button
-          onClick={handleLogout}
+          onClick={handleLogout} title="Sign out" aria-label="Sign out"
           className="w-full flex items-center gap-3 px-3.5 py-2 rounded-xl text-[13px] font-medium text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition-all"
         >
           <LogOut className="w-4 h-4" />
@@ -179,9 +185,9 @@ const NeuralShell = ({ children }) => {
 
   return (
     <ShellContext.Provider value={true}>
-      <div className="min-h-screen flex relative">
+      <div className="workspace-shell min-h-screen flex relative" data-compact={compact}>
         {/* Desktop Fixed Translucent Left Sidebar */}
-        <aside className="auralis-sidebar hidden lg:flex lg:flex-col lg:w-56 xl:w-60 fixed inset-y-0 left-0 z-40 bg-slate-950/65 backdrop-blur-2xl border-r border-white/[0.10] shadow-[8px_0_32px_rgba(2,6,23,0.45)]">
+        <aside className="auralis-sidebar desktop-rail hidden lg:flex lg:flex-col lg:w-56 xl:w-60 fixed inset-y-0 left-0 z-40 bg-slate-950/65 backdrop-blur-2xl border-r border-white/[0.10] shadow-[8px_0_32px_rgba(2,6,23,0.45)]">
           <SidebarContent />
         </aside>
 
@@ -219,10 +225,15 @@ const NeuralShell = ({ children }) => {
         </AnimatePresence>
 
         {/* Main Workspace Column */}
-        <div className="flex-1 flex flex-col min-w-0 lg:pl-56 xl:pl-60">
+        <div className="workspace-body flex-1 flex flex-col min-w-0 lg:pl-56 xl:pl-60">
           {/* Top Command & Telemetry Header */}
           <header className="auralis-topbar sticky top-0 z-30 h-16 px-4 sm:px-6 flex items-center justify-between gap-3 bg-[color:var(--ui-chrome)] backdrop-blur-md border-b border-[color:var(--ui-border)]">
             <div className="flex min-w-0 items-center gap-2 flex-1 max-w-xl">
+              <button className="rail-toggle" onClick={() => setCompact(v => !v)}
+                title={compact ? 'Expand sidebar' : 'Collapse sidebar'}
+                aria-label={compact ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!compact}>
+                <PanelLeft size={18} />
+              </button>
               <button
                 onClick={() => setMobileOpen(true)}
                 className="lg:hidden p-2 rounded-xl bg-white/[0.06] border border-white/10 text-slate-200 hover:bg-white/10"
@@ -268,7 +279,7 @@ const NeuralShell = ({ children }) => {
                 className="p-2 rounded-full bg-slate-900/60 hover:bg-slate-800/80 border border-white/[0.10] text-slate-300 hover:text-white transition-colors"
                 title="Living Environments"
               >
-                <Bell className="w-4 h-4" />
+                <Mountain className="w-4 h-4" />
               </Link>
 
               {/* Theme Toggle */}
@@ -318,30 +329,18 @@ const NeuralShell = ({ children }) => {
         />
 
         {/* Ctrl+K Command Palette */}
-        <AnimatePresence>
-          {cmdOpen && (
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              className="auralis-dialog-scrim fixed inset-0 z-50 flex items-start justify-center pt-24 px-4"
-              onClick={() => setCmdOpen(false)}
-            >
-              <motion.div
-                initial={{ opacity: 0, y: -12, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -12, scale: 0.98 }}
-                onClick={(e) => e.stopPropagation()}
-                className="auralis-dialog w-full max-w-lg overflow-hidden"
-              >
+        <Dialog.Root open={cmdOpen} onOpenChange={setCmdOpen}>
+          <Dialog.Portal>
+            <Dialog.Overlay className="search-shade" />
+            <Dialog.Content className="auralis-dialog workspace-search" aria-describedby={undefined}>
+              <Dialog.Title className="sr-only">Search Auralis</Dialog.Title>
                 <div className="flex items-center px-4 py-3 border-b border-white/10">
                   <Search className="w-4 h-4 text-slate-400 mr-3" />
                   <input
-                    autoFocus
                     type="text"
                     value={cmdQuery}
                     onChange={(e) => setCmdQuery(e.target.value)}
-                    placeholder="Jump to workspace module..."
+                    placeholder="Find a tool or page…"
                     aria-label="Search workspace modules"
                     className="w-full bg-transparent text-sm text-white placeholder-slate-400 focus:outline-none"
                   />
@@ -380,10 +379,10 @@ const NeuralShell = ({ children }) => {
                     </div>
                   )}
                 </div>
-              </motion.div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            </Dialog.Content>
+          </Dialog.Portal>
+        </Dialog.Root>
+
       </div>
     </ShellContext.Provider>
   );

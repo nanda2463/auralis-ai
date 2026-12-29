@@ -8,12 +8,16 @@ const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState('');
 
+  const [libraryState, setLibraryState] = useState('loading');
   const fetchResources = useCallback(async () => {
     try {
       const res = await axios.get('/api/study/resources');
-      setResources(res.data.data.resources);
-    } catch (e) {
-      console.error(e);
+      const items = res.data?.data?.resources;
+      if (!Array.isArray(items)) throw new Error('Missing resource list');
+      setResources(items);
+      setLibraryState('ready');
+    } catch {
+      setLibraryState('failed');
     }
   }, []);
 
@@ -155,7 +159,17 @@ const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
       </div>
 
       {/* Resource List */}
-      {resources.length === 0 ? (
+      {libraryState === 'failed' && (
+        <div role="alert" className="text-sm py-3">
+          Couldn’t refresh your files.{' '}
+          <button type="button" className="underline" onClick={() => {
+            setLibraryState('loading');
+            fetchResources();
+          }}>Try again</button>
+        </div>
+      )}
+      {libraryState === 'loading' && <p role="status" className="text-sm py-3">Loading files…</p>}
+      {resources.length === 0 && libraryState === 'ready' ? (
         <div className="flex-1 flex flex-col items-center justify-center text-center py-6 px-2 rounded-xl bg-white/[0.02] border border-white/[0.06]">
           <CheckSquare className="w-5 h-5 text-slate-500 mb-2" />
           <p className="text-slate-400 text-xs leading-relaxed">

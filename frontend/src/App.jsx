@@ -33,9 +33,7 @@ const StudyPlanner = lazy(() => import('./pages/StudyPlanner'));
 const EnvironmentStudio = lazy(() => import('./pages/EnvironmentStudio'));
 
 const RouteLoader = () => (
-  <div className="min-h-screen flex items-center justify-center bg-[#030712] text-slate-300 text-xs font-mono">
-    Loading Auralis Workspace...
-  </div>
+  <div className="workspace-loader" role="status"><span />Opening Auralis…</div>
 );
 
 const ProtectedPage = ({ children }) => (
