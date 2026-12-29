@@ -17,10 +17,12 @@
           if (Object.prototype.hasOwnProperty.call(pages, saved)) palette = saved;
         } catch {}
         var root = document.documentElement;
-        var motion = 'system';
+        var motion = 'full';
         try {
-          var choice = localStorage.getItem('auralis-motion');
-          if (choice === 'full' || choice === 'reduced') motion = choice;
+          var choice = localStorage.getItem('auralis-motion-v2');
+          // The old app wrote "system" on every first visit.
+          if (choice === 'system' || choice === 'reduced' || choice === 'full') motion = choice;
+          else if (localStorage.getItem('auralis-motion') === 'reduced') motion = 'reduced';
         } catch {}
         root.dataset.motionChoice = motion;
         root.dataset.motion = motion === 'system'

@@ -5,7 +5,7 @@ const Preferences = createContext();
 export const useMotionPreference = () => useContext(Preferences);
 
 export function MotionPreferences({ children }) {
-  const [preference, setPreference] = useState(() => document.documentElement.dataset.motionChoice || 'system');
+  const [preference, setPreference] = useState(() => document.documentElement.dataset.motionChoice || 'full');
   const [query] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)'));
   const [systemQuiet, setSystemQuiet] = useState(query.matches);
   const quiet = preference === 'system' ? systemQuiet : preference === 'reduced';
@@ -20,7 +20,7 @@ export function MotionPreferences({ children }) {
     const { dataset } = document.documentElement;
     dataset.motionChoice = preference;
     dataset.motion = quiet ? 'reduced' : 'full';
-    try { localStorage.setItem('auralis-motion', preference); } catch { /* Session only. */ }
+    try { localStorage.setItem('auralis-motion-v2', preference); } catch { /* Session only. */ }
   }, [quiet, preference]);
 
   return <Preferences.Provider value={{ quiet, preference, setPreference }}>
@@ -32,8 +32,8 @@ export function MotionSelect() {
   const { preference, setPreference } = useMotionPreference();
   return (
     <select aria-label="Interface motion" value={preference} onChange={event => setPreference(event.target.value)}>
-      <option value="system">System</option>
       <option value="full">Full motion</option>
+      <option value="system">System</option>
       <option value="reduced">Reduced motion</option>
     </select>
   );
