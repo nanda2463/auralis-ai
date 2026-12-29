@@ -237,9 +237,6 @@ export const startServer = async (): Promise<Server> => {
   return new Promise((resolve, reject) => {
     const server = app.listen(PORT, () => {
       httpServer = server;
-      const testTime = Number(process.env.SECURITY_ALERT_TEST_AT);
-      const age = Date.now() - testTime;
-      if (process.env.SECURITY_ALERT_EMAIL && age >= 0 && age < 600_000) monitor.notify('test');
       console.log(`Server running on port ${PORT}`);
       console.log(`API: http://localhost:${PORT}/api`);
       console.log(`Security: Helmet, Rate-Limiting, and Input Sanitization active`);
