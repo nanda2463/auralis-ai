@@ -118,16 +118,17 @@ test('Gmail API handles OAuth2 auth errors and API failures safely without expos
     return { setCredentials: () => {} };
   } as unknown as typeof google.auth.OAuth2);
 
-  // 1. OAuth2 auth failure (401 / invalid_grant)
+  const logs: unknown[][] = [];
+  mock.method(console, 'error', (...args: unknown[]) => { logs.push(args); });
+  // Token refresh may return 400 with the reason only in the response body.
   mock.method(google, 'gmail', () => ({
     users: {
       messages: {
         send: async () => {
-          const err = new Error('invalid_grant: secret-refresh-token-must-not-leak') as Error & {
-            code?: number;
-          };
-          err.code = 401;
-          throw err;
+          throw Object.assign(new Error('secret-refresh-token-must-not-leak'), {
+            response: { status: 400, data: { error: 'invalid_grant' } },
+            errors: [{ reason: 'secret-client-value-must-not-leak' }],
+          });
         },
       },
     },
@@ -149,6 +150,8 @@ test('Gmail API handles OAuth2 auth errors and API failures safely without expos
     }
   );
 
+  assert.match(JSON.stringify(logs), /"reason":"invalid_grant"/);
+  assert.doesNotMatch(JSON.stringify(logs), /must-not-leak/);
   // 2. General Gmail API failure (500)
   mock.restoreAll();
   mock.method(google.auth, 'OAuth2', function OAuth2Mock() {

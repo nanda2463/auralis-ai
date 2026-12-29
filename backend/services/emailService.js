@@ -222,9 +222,17 @@ const sendViaGmailApi = async ({ to, subject, html, purpose }) => {
     console.log(`[email] ${purpose} email delivered via Gmail API to ${maskEmailForLog(to)}`);
     return { deliveredVia: 'gmail-api' };
   } catch (apiErr) {
-    const status = Number(apiErr?.code || apiErr?.status || apiErr?.response?.status) || null;
+    const status = Number(apiErr?.response?.status || apiErr?.status || apiErr?.code) || null;
     const rawMsg = String(apiErr?.message || 'Unknown Gmail API error');
+    // Only record known identifiers. Google error descriptions can include sensitive data.
+    const oauthReasons = ['invalid_grant', 'invalid_client', 'unauthorized_client', 'invalid_scope'];
+    const reason = [...oauthReasons, 'invalid_request', 'authError', 'insufficientPermissions',
+      'rateLimitExceeded', 'dailyLimitExceeded', 'accessNotConfigured'].find((id) =>
+      apiErr?.response?.data?.error === id || apiErr?.errors?.[0]?.reason === id ||
+      rawMsg === id || rawMsg.startsWith(id + ':')
+    ) || null;
     const isAuthError =
+      oauthReasons.includes(reason) ||
       status === 401 ||
       status === 403 ||
       /invalid_grant|unauthorized|invalid_client|auth/i.test(rawMsg);
@@ -234,7 +242,7 @@ const sendViaGmailApi = async ({ to, subject, html, purpose }) => {
       purpose,
       recipient: maskEmailForLog(to),
       status,
-      reason: apiErr?.errors?.[0]?.reason || null,
+      reason,
       code: isAuthError ? 'GMAIL_API_AUTH_ERROR' : 'GMAIL_API_DELIVERY_FAILED',
     });
 
