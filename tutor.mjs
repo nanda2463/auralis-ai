@@ -29,7 +29,7 @@ export async function searchWeb(query) {
     gsrlimit: '3', prop: 'extracts', exintro: '1', explaintext: '1', exchars: '550', exlimit: '3', format: 'json' });
   const response = await fetch('https://en.wikipedia.org/w/api.php?' + params, {
     headers: { 'User-Agent': 'AuralisStudy/1.0 (https://auralis-ai.cb6824.workers.dev)' },
-    signal: AbortSignal.timeout(6000), redirect: 'error',
+    signal: AbortSignal.timeout(6000), redirect: 'manual',
   });
   if (!response.ok) throw new Error('Search failed');
   const data = await response.json();
@@ -56,9 +56,10 @@ export async function tutor(request, env) {
   let stage = 'Session check';
   try {
     const session = await fetch('https://auralisai.onrender.com/api/auth/me', {
-      headers: { authorization }, redirect: 'error', signal: AbortSignal.timeout(25000),
+      headers: { authorization, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(25000),
     });
-    if (!session.ok) return json({}, session.status === 401 ? 401 : 503);
+    if (!session.ok) return json({ message: 'Session service returned ' + session.status + '. Please retry.' }, session.status === 401 ? 401 : 503);
+    stage = 'Session response';
     const user = (await session.json()).data?.user;
     if (!user?.id) return json({}, 401);
     stage = 'Daily allowance check';
