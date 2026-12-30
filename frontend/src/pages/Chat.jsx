@@ -543,7 +543,7 @@ const AccountChat = ({ historyKey, mode, switchMode }) => {
               </button>
             </div>}
           </div>
-          {cloud ? <div className="device-info"><p>Llama 3.1 8B · Recent messages and attached text go to Cloudflare. Up to 10 requests daily, subject to shared availability.</p></div> : local ? (
+          {cloud ? <div className="device-info"><p>Llama 3.3 70B · Recent messages and attached text go to Cloudflare. Up to 10 requests daily, subject to shared availability.</p></div> : local ? (
             <div className="device-info">
               <div role="status">
                 <label>On this device{' '}

@@ -1,6 +1,6 @@
 import { references } from './frontend/src/utils/studyIndex.js';
 
-const model = '@cf/meta/llama-3.1-8b-instruct-fp8-fast';
+const model = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const bytes = value => new TextEncoder().encode(value).length;
 
@@ -8,15 +8,15 @@ const bytes = value => new TextEncoder().encode(value).length;
 export class ChatBudget {
   constructor(state) { this.state = state; }
   async fetch(request) {
-    const id = await request.text();
+    const { id, units } = await request.json();
     return this.state.blockConcurrencyWhile(async () => {
       const day = new Date().toISOString().slice(0,10);
       let bucket = await this.state.storage.get('daily');
       if (bucket?.day !== day) bucket = { day, total: 0, users: {} };
       const key = 'user-' + id;
       const count = bucket.users[key] || 0;
-      if (bucket.total >= 60 || count >= 10) return json({ allowed: false }, 429);
-      bucket.total++;
+      if (bucket.total + units > 9000 || count >= 10) return json({ allowed: false }, 429);
+      bucket.total += units;
       bucket.users[key] = count + 1;
       await this.state.storage.put('daily', bucket);
       return json({ allowed: true });
@@ -63,7 +63,7 @@ export async function tutor(request, env) {
     if (!user?.id) return json({}, 401);
     stage = 'Daily allowance check';
     const budget = env.CHAT_BUDGET.get(env.CHAT_BUDGET.idFromName('daily'));
-    const permit = await budget.fetch('https://internal/reserve', { method: 'POST', body: String(user.id) });
+    const permit = await budget.fetch('https://internal/reserve', { method: 'POST', body: JSON.stringify({ id: user.id, units: 900 }) });
     if (!permit.ok) return json({ message: 'Free daily limit reached. Try on-device chat, your provider or return tomorrow (UTC).' }, 429);
     const current = turns.at(-1).content;
     const context = turns.filter(t => t.role === 'user').slice(-2).map(t => t.content).join(' ');
@@ -92,7 +92,7 @@ export async function tutor(request, env) {
       checked = true;
     }
     reply = reply.replace(/\[(\d+)\]/g, (tag,n) => refs[Number(n)-1] ? tag : '');
-    return json({ reply, checked, searchFailed, sources: refs.map(({title,url}) => ({title,url})), model: 'Llama 3.1 8B' });
+    return json({ reply, checked, searchFailed, sources: refs.map(({title,url}) => ({title,url})), model: 'Llama 3.3 70B' });
   } catch (error) {
     const code = String(error?.message || '').match(/\b(?:[1-9]\d{3,4}|429|503|403)\b/)?.[0];
     const reason = /not a function/i.test(error?.message) ? 'configuration' :

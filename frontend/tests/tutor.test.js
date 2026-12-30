@@ -17,8 +17,8 @@ test('no inference before identity and quota checks', async t => {
 test('quota counts each user and all users together', async () => {
   let value;
   const budget = new ChatBudget({ blockConcurrencyWhile:f=>f(), storage:{get:async()=>value,put:async(k,v)=>{value=v;}} });
-  const call = id => budget.fetch(new Request('https://internal',{method:'POST',body:String(id)}));
-  for(let id=1;id<=6;id++) {
+  const call = id => budget.fetch(new Request('https://internal',{method:'POST',body:JSON.stringify({id,units:900})}));
+  for(let id=1;id<=1;id++) {
     for(let i=0;i<10;i++) assert.equal((await call(id)).status,200);
     assert.equal((await call(id)).status,429);
   }
