@@ -114,6 +114,18 @@
 .thread-composer > div { max-width: 100%; }
 .thread-actions, .thread-actions > div, .thread-actions select { min-width: 0; max-width: 100%; }
 .thread-actions > button { flex: none; }
+.device-switch {
+  border: var(--paper-edge); border-radius: 2rem; padding: .6rem .85rem;
+  font-size: .83rem; font-weight: 600; background: var(--ui-subtle); color: var(--ui-text);
+}
+.device-switch:hover { background: var(--ui-secondary-hover); }
+.device-info {
+  display: flex; flex-wrap: wrap; gap: .6rem; justify-content: space-between; align-items: center;
+  padding: .75rem 1rem; border-bottom: var(--paper-edge); font-size: .85rem; line-height: 1.5;
+  background: var(--ui-subtle); color: var(--ui-text); overflow-y: auto; max-height: 35%;
+}
+.device-info > div { flex: 1 1 18rem; }
+.device-info button { min-height: 40px; }
 .starter-row { display: flex; gap: .5rem; flex-wrap: wrap; }
 .starter-row button {
   font-size: .875rem; border: var(--paper-edge); border-radius: 99px; padding: .65rem .9rem;

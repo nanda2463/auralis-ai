@@ -3,6 +3,8 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
+  // This worker runs on the CPU. Avoid bundling the unused 29 MB WebGPU binary.
+  resolve: { alias: { 'onnxruntime-web/webgpu': 'onnxruntime-web/wasm' } },
   build: {
     rollupOptions: {
       output: {

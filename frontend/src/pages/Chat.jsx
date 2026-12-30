@@ -1,3 +1,5 @@
+import { useDeviceChat } from '../utils/useDeviceChat';
+import { MAX_DEVICE_CHARS } from '../utils/deviceChat';
 import { Thinking } from '../components/ui/MotionDetails';
 import { useAuth } from '../context/AuthContext';
 import { accountKey, readHistory } from '../utils/accountStorage';
@@ -94,10 +96,26 @@ const Chat = () => {
   const { user } = useAuth();
   if (!user) return null;
   const historyKey = accountKey(user, 'conversations');
-  return <AccountChat key={historyKey} historyKey={historyKey} />;
+  return <ChatMode key={historyKey} historyKey={historyKey} />;
 };
 
-const AccountChat = ({ historyKey }) => {
+function ChatMode({ historyKey }) {
+  const key = historyKey + ':mode';
+  const [local, setLocal] = useState(() => {
+    try { return localStorage.getItem(key) === 'device'; } catch { return false; }
+  });
+  function switchMode() {
+    try { localStorage.setItem(key, local ? 'provider' : 'device'); } catch { /* Session only. */ }
+    setLocal(!local);
+  }
+  const scopedKey = local ? historyKey + ':device' : historyKey;
+  return <AccountChat key={scopedKey} historyKey={scopedKey} local={local} switchMode={switchMode} />;
+};
+
+const AccountChat = ({ historyKey, local, switchMode }) => {
+  const device = useDeviceChat();
+  const blocked = local && device.status !== 'ready';
+  const [providerError, setProviderError] = useState(false);
   const [conversations, setConversations] = useState(() => readHistory(localStorage, historyKey));
   const revealTimer = useRef(null);
   const [activeConvId, setActiveConvId] = useState(() => `conv_${Date.now()}`);
@@ -138,11 +156,13 @@ const AccountChat = ({ historyKey }) => {
   }, []);
 
   useEffect(() => {
+    if (local) return;
     axios
       .get('/api/ai-providers')
       .then((res) => {
         const data = res.data?.data || {};
         const models = data.models || [];
+        setProviderError(false);
         setAvailableModels(models);
         setProviders(data.providers || []);
         const selected = models.find((model) =>
@@ -150,8 +170,8 @@ const AccountChat = ({ historyKey }) => {
         );
         setSelectedModel(selected ? String(selected.id) : '');
       })
-      .catch(() => {});
-  }, [providerRefresh]);
+      .catch(() => setProviderError(true));
+  }, [providerRefresh, local]);
 
   const changeSelection = async (value) => {
     const model = availableModels.find((item) => String(item.id) === value);
@@ -195,6 +215,9 @@ const AccountChat = ({ historyKey }) => {
   };
 
   const startNewChat = () => {
+    clearInterval(revealTimer.current);
+    setLastFailedMessages(null);
+    setErrorMsg('');
     setActiveConvId(`conv_${Date.now()}`);
     setMessages([
       {
@@ -249,7 +272,7 @@ const AccountChat = ({ historyKey }) => {
     const slowTimer = setTimeout(() => setSlowNotice(true), 8000);
 
     try {
-      const data = await sendGeneralChat({
+      const data = local ? await device.ask(conversationMessages, controller.signal) : await sendGeneralChat({
         messages: conversationMessages.map((m) => ({ role: m.role, content: m.content })),
         model: selectedModelInfo?.modelId,
         providerId: selectedModelInfo?.providerId,
@@ -257,7 +280,7 @@ const AccountChat = ({ historyKey }) => {
       });
 
       if (!data?.reply) {
-        throw new Error('Empty response received from Auralis AI.');
+        throw Object.assign(new Error('Empty reply'), { code: 'EMPTY_REPLY' });
       }
 
       const meta =
@@ -270,15 +293,26 @@ const AccountChat = ({ historyKey }) => {
             }
           : null;
 
-      streamAssistantMessage(data.reply, conversationMessages, meta);
+      if (local) {
+        const updated = [...conversationMessages, { role: 'assistant', content: data.reply, meta }];
+        setMessages(updated);
+        saveConversationSnapshot(updated);
+      } else streamAssistantMessage(data.reply, conversationMessages, meta);
     } catch (err) {
-      if (err?.code !== 'ERR_CANCELED') {
-        setErrorMsg(formatAiChatError(err, 'Unable to reach Auralis AI right now.'));
+      if (local && err?.code === 'ERR_CANCELED') {
+        setErrorMsg('Stopped. Load the model again to retry.');
+        setLastFailedMessages(conversationMessages);
+      } else if (err?.code !== 'ERR_CANCELED') {
+        setErrorMsg(local ? 'The on-device model stopped. Reload it or try a shorter question.'
+          : err.code === 'EMPTY_REPLY' ? 'Your provider returned an empty answer. Retry or select another model.'
+          : formatAiChatError(err, 'Unable to reach Auralis AI right now.'));
         setLastFailedMessages(conversationMessages);
       }
     } finally {
-      setProviderRefresh((value) => value + 1);
-      refreshAiStatus();
+      if (!local) {
+        setProviderRefresh((value) => value + 1);
+        refreshAiStatus();
+      }
       clearTimeout(slowTimer);
       inFlightRef.current = false;
       abortRef.current = null;
@@ -290,12 +324,17 @@ const AccountChat = ({ historyKey }) => {
   const sendMessage = async (e) => {
     if (e) e.preventDefault();
     if (inFlightRef.current || loading) return;
-    if (!input.trim() && !attachedFile) return;
+    if (blocked || (!input.trim() && !attachedFile)) return;
 
     const composedContent = attachedFile
       ? `${input.trim()}\n\n[Attached File: ${attachedFile.name}]\n\`\`\`\n${attachedFile.content}\n\`\`\``
       : input.trim();
 
+    if (local && composedContent.length > MAX_DEVICE_CHARS) {
+      setErrorMsg('On-device chat accepts 3,200 characters including attachments. Send a shorter excerpt.');
+      setLastFailedMessages(null);
+      return;
+    }
     const userMsg = { role: 'user', content: composedContent };
     const newMessages = [...messages, userMsg];
     setMessages(newMessages);
@@ -334,6 +373,7 @@ const AccountChat = ({ historyKey }) => {
           <aside className="thread-list flex w-64 shrink-0 flex-col rounded-xl bg-zinc-900/75 border border-white/[0.08] p-3 space-y-3">
             <button
               type="button"
+              disabled={loading}
               onClick={() => { startNewChat(); if (window.innerWidth < 768) setSidebarOpen(false); }}
               className="btn-primary w-full justify-start space-x-2"
             >
@@ -354,7 +394,11 @@ const AccountChat = ({ historyKey }) => {
                   <button
                     key={c.id}
                     type="button"
+                    disabled={loading}
                     onClick={() => {
+                      clearInterval(revealTimer.current);
+                      setLastFailedMessages(null);
+                      setErrorMsg('');
                       setActiveConvId(c.id);
                       setMessages(c.messages);
                       if (window.innerWidth < 768) setSidebarOpen(false);
@@ -391,7 +435,12 @@ const AccountChat = ({ historyKey }) => {
               <h1 className="text-sm font-bold text-white">AI Assistant</h1>
             </div>
 
-            <div className="thread-actions flex items-center gap-2">
+            <button type="button" className="device-switch" disabled={loading || savingSelection}
+              onClick={() => {
+                if ((input.trim() || attachedFile) && !window.confirm('Discard this draft and switch to a separate chat history?')) return;
+                switchMode();
+              }}>{local ? 'Use my provider' : 'Use on this device · No key'}</button>
+            {!local && <div className="thread-actions flex items-center gap-2">
               {(() => {
                 const isVerified = Boolean(
                   activeProviderInfo?.status === 'connected' &&
@@ -478,8 +527,28 @@ const AccountChat = ({ historyKey }) => {
               >
                 Save to Journal
               </button>
-            </div>
+            </div>}
           </div>
+          {local ? (
+            <div className="device-info">
+              <div role="status">
+                <strong>SmolLM2 · On this device</strong>
+                {device.status === 'ready' ? <p>Ready · Local replies only. Check important answers.</p>
+                  : device.status === 'loading' ? <p>{device.progress}</p> : <>
+                    <p>About 385 MB from Hugging Face and Auralis on first use. Cached when possible. Best for short English questions. This browser stores a separate history.</p>
+                    {device.status === 'failed' && <p role="alert">Couldn’t start the model. Check your connection, free memory and browser storage.</p>}
+                  </>}
+              </div>
+              {device.status !== 'ready' && <button type="button" className="btn-secondary"
+                onClick={() => device.status === 'loading' ? device.stop() : device.load()}>
+                {device.status === 'loading' ? 'Cancel' : 'Load model'}
+              </button>}
+            </div>
+          ) : providerError && (
+            <div className="device-info" role="alert">Couldn’t load your providers.
+              <button className="underline" onClick={() => setProviderRefresh(n => n + 1)}>Retry</button>
+            </div>
+          )}
 
           {/* Messages Stream */}
           <div role="log" aria-label="Conversation" className="thread-stream flex-1 overflow-y-auto p-4 sm:p-6 space-y-5">
@@ -507,7 +576,7 @@ const AccountChat = ({ historyKey }) => {
               <div className="flex justify-start">
                 <div className="px-4 py-3 rounded-xl bg-zinc-950/80 border border-white/[0.08] flex items-center gap-3 text-xs text-zinc-300">
                   <Thinking>
-                    {slowNotice
+                    {local ? 'Generating on your device...' : slowNotice
                       ? 'Still reasoning on cloud model (up to 90s)...'
                       : 'Generating response...'}
                   </Thinking>
@@ -528,7 +597,7 @@ const AccountChat = ({ historyKey }) => {
                   <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
                   <span>{errorMsg}</span>
                 </span>
-                {lastFailedMessages && (
+                {lastFailedMessages && !blocked && (
                   <button
                     type="button"
                     onClick={retryLast}
@@ -598,7 +667,7 @@ const AccountChat = ({ historyKey }) => {
 
               <button
                 type="submit"
-                aria-label="Send message" disabled={loading || (!input.trim() && !attachedFile)}
+                aria-label="Send message" disabled={blocked || loading || (!input.trim() && !attachedFile)}
                 className="btn-primary py-2.5 px-4 disabled:opacity-40"
               >
                 <Send className="w-4 h-4" />
