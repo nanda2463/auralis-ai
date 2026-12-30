@@ -1,7 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deviceMessages, onlyAcknowledgement } from '../src/utils/deviceChat.js';
-import { revisionPlan } from '../src/utils/revisionPlan.js';
+import { revisionPlan, studyTask } from '../src/utils/revisionPlan.js';
+
+test('scheduler covers all minutes, separates the exercise and anchors hints to it', () => {
+  const task = studyTask([user('Plan 45 minutes for geometry with one practice question')]);
+  assert.match(task.prefix, /0–9 min[\s\S]*9–36 min[\s\S]*36–45 min/);
+  assert.match(task.prompt, /geometry/);
+  const hint = studyTask([{ role: 'assistant', content: task.prefix + 'What is a chord?' }, user('Give me a hint.')]);
+  assert.match(hint.prompt, /What is a chord/);
+  assert.equal(studyTask([user('Plan 30 minutes for geometry without a question')]), null);
+});
 
 const user = content => ({ role: 'user', content });
 const request = user('Help me plan my revision for upsc');
