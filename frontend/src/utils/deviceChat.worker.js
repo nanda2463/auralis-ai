@@ -28,13 +28,15 @@ self.onmessage = async ({ data }) => {
       const fetchModel = env.fetch;
       env.fetch = async (url, options) => {
         const request = () => fetchModel(url, { ...options, cache: data.fresh ? 'reload' : 'default' });
-        // A transient transport failure can occur before any weights arrive.
-        let response;
-        try { response = await request(); }
-        catch {
-          try { response = await fetchModel(url, { ...options, cache: 'reload' }); }
-          catch { throw new Error('Failed to fetch'); }
+        let response = await request().catch(() => null);
+        const prefix = 'https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct/resolve/a10cc1512eabd3dde888204e902eca88bddb4951/';
+        if ((!response || [401, 403, 500, 502, 503, 504].includes(response.status)) && String(url).startsWith(prefix)) {
+          const path = '/device-model/' + String(url).slice(prefix.length);
+          response = await fetchModel(new URL(path, self.location.href), {
+            credentials: 'omit', cache: 'reload', signal: options?.signal,
+          }).catch(() => null);
         }
+        if (!response) throw new Error('Failed to fetch');
         if (response.status === 429) throw new Error('429');
         if (response.status >= 500 || response.status === 403 || response.status === 401) {
           throw new Error('Failed to fetch');
