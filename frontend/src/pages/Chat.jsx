@@ -114,7 +114,7 @@ function ChatMode({ historyKey }) {
 };
 
 const AccountChat = ({ historyKey, local, switchMode }) => {
-  const device = useDeviceChat();
+  const device = useDeviceChat(local);
   const blocked = local && device.status !== 'ready';
   const [providerError, setProviderError] = useState(false);
   const [conversations, setConversations] = useState(() => readHistory(localStorage, historyKey));
@@ -536,17 +536,21 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
                     <option value="compact">Compact · SmolLM2</option>
                   </select>
                 </label>
-                {device.status === 'ready' ? <p>Ready · Local replies only. Check important answers.</p>
+                {device.status === 'ready' ? <p>Ready · {device.saved?.complete
+                  ? device.restored ? 'Opened from this browser’s saved files.' : 'Saved in this browser for next time.'
+                  : 'Running in memory. This browser may need to download files again.'}</p>
                   : device.status === 'loading' ? <p>{device.progress}</p> : <>
-                    <p>About {localModels[device.model].size} on first load from Hugging Face or Auralis. {device.model === 'tutor' ? 'For explanations and follow-ups. Uses more memory.' : 'For short English questions.'} Chats stay in this browser.</p>
+                    <p>{!device.saved ? 'Checking saved files…' : device.saved.complete ? 'Model saved in this browser.'
+                      : device.saved.weights ? 'Model saved. Some supporting files may need downloading.'
+                      : 'About ' + localModels[device.model].size + ' on first load from Hugging Face or Auralis.'} {device.saved?.unavailable && 'Browser storage unavailable. Files may need downloading again.'} Chats stay in this browser.</p>
                     {device.status === 'failed' && <p role="alert">{device.message}</p>}
                   </>}
               </div>
               {device.status === 'failed' && ['storage', 'model', 'testing', 'network'].includes(device.failure) &&
                 <button type="button" className="underline" onClick={() => device.load(true)}>Retry without caching</button>}
-              {device.status !== 'ready' && <button type="button" className="btn-secondary"
+              {device.status !== 'ready' && <button type="button" className="btn-secondary" disabled={!device.saved && device.status === 'idle'}
                 onClick={() => device.status === 'loading' ? device.stop() : device.load()}>
-                {device.status === 'loading' ? 'Cancel' : 'Load model'}
+                {device.status === 'loading' ? 'Cancel' : device.saved?.complete ? 'Open saved model' : 'Load model'}
               </button>}
             </div>
           ) : providerError && (

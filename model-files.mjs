@@ -11,7 +11,18 @@ export default {
     if (!files.has(file)) return new Response(null, { status: 404 });
     if (request.method !== 'GET') return new Response(null, { status: 405 });
     // No client headers, cookies, query parameters or request bodies go upstream.
-    const source = await fetch(modelBase(model) + file, { redirect: 'follow' });
+    const probe = request.headers.get('range') === 'bytes=0-0';
+    const source = await fetch(modelBase(model) + file, {
+      redirect: 'follow', ...(probe && { headers: { Range: 'bytes=0-0' } }),
+    });
+    if (probe && source.status === 206) {
+      return new Response(source.body, { status: 206, headers: {
+        'Content-Range': source.headers.get('content-range'),
+        'Cache-Control': 'no-store',
+        'Content-Type': 'application/octet-stream',
+        'Cross-Origin-Resource-Policy': 'same-origin',
+      } });
+    }
     if (source.status !== 200) return new Response(null, { status: source.status === 429 ? 429 : 502 });
     return new Response(source.body, { headers: {
       'Content-Type': file.endsWith('.json') ? 'application/json' : 'application/octet-stream',

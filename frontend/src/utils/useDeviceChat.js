@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { deviceMessages, deviceFailures } from './deviceChat';
 import { localModels } from './localModels';
+import { savedFiles } from './modelCache';
 
-export function useDeviceChat() {
+export function useDeviceChat(enabled) {
   const worker = useRef(null);
   const timer = useRef(null);
   const pending = useRef(null);
@@ -10,6 +11,8 @@ export function useDeviceChat() {
   const [progress, setProgress] = useState('');
   const [failure, setFailure] = useState('');
   const [partial, setPartial] = useState('');
+  const [saved, setSaved] = useState(null);
+  const [restored, setRestored] = useState(false);
   const [model, setModel] = useState(() => {
     try { return localStorage.getItem('auralis.localModel') === 'compact' ? 'compact' : 'tutor'; }
     catch { return 'tutor'; }
@@ -18,6 +21,7 @@ export function useDeviceChat() {
   function selectModel(next) {
     if (pending.current || !Object.hasOwn(localModels, next)) return;
     stop();
+    setSaved(null);
     setModel(next);
     try { localStorage.setItem('auralis.localModel', next); } catch { /* Session only */ }
   }
@@ -43,7 +47,18 @@ export function useDeviceChat() {
     pending.current = null;
   }, []);
 
-  function load(fresh = false) {
+  useEffect(() => {
+    if (!enabled) return;
+    let disposed = false;
+    savedFiles(localModels[model]).then(files => {
+      if (disposed || worker.current) return;
+      setSaved(files);
+      if (files.complete) load(false, true);
+    });
+    return () => { disposed = true; };
+  }, [enabled, model]);
+
+  function load(fresh = false, savedOnly = false) {
     if (worker.current) return;
     setStatus('loading');
     setProgress('Starting AI worker…');
@@ -60,11 +75,14 @@ export function useDeviceChat() {
         clearTimeout(timer.current);
         if (data.type === 'starting') {
           deadline();
-          setProgress(fresh ? 'Downloading a fresh copy…' : 'Checking browser cache and loading model…');
+          setProgress(savedOnly ? 'Opening saved model…' : fresh ? 'Downloading a fresh copy…' : 'Checking saved files…');
         } else if (data.type === 'progress' || data.type === 'testing') {
           deadline();
-          setProgress(data.type === 'testing' ? 'Testing a short local reply…' : 'Loading model · ' + data.mb + ' MB');
+          setProgress(data.type === 'testing' ? 'Testing a short local reply…'
+            : data.downloading ? 'Downloading model · ' + data.mb + ' MB' : 'Opening model on this device…');
         } else if (data.type === 'ready') {
+          setSaved({ complete: data.saved, weights: data.saved });
+          setRestored(!data.downloading);
           setStatus('ready');
         } else if (data.type === 'chunk') {
           deadline();
@@ -76,7 +94,7 @@ export function useDeviceChat() {
         } else stop(Object.hasOwn(deviceFailures, data.reason) ? data.reason : 'worker');
       };
       deadline();
-      instance.postMessage({ type: 'load', fresh, model });
+      instance.postMessage({ type: 'load', fresh, model, savedOnly });
     } catch { stop('worker'); }
   }
 
@@ -92,5 +110,5 @@ export function useDeviceChat() {
     }).finally(() => signal.removeEventListener('abort', abort));
   }
 
-  return { status, progress, load, stop, ask, failure, message: deviceFailures[failure], model, selectModel, partial };
+  return { status, progress, load, stop, ask, failure, message: deviceFailures[failure], model, selectModel, partial, saved, restored };
 }

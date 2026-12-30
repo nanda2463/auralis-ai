@@ -22,3 +22,14 @@ test('ordinary routes continue to serve the app', async () => {
   const request = new Request('https://example.org/chat');
   assert.equal(await worker.fetch(request, { ASSETS: { fetch: r => r } }), request);
 });
+
+test('size checks request a single byte on the mirror', async t => {
+  const source = t.mock.method(globalThis, 'fetch', async () => new Response('x', {
+    status: 206, headers: { 'content-range': 'bytes 0-0/617687478' },
+  }));
+  const response = await worker.fetch(new Request('https://example.org/device-model/qwen3/onnx/model_int8.onnx',
+    { headers: { Range: 'bytes=0-0', Cookie: 'private' } }));
+  assert.deepEqual(source.mock.calls[0].arguments[1].headers, { Range: 'bytes=0-0' });
+  assert.equal(response.status, 206);
+  assert.equal(response.headers.get('content-range'), 'bytes 0-0/617687478');
+});

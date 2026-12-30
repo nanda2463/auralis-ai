@@ -1,5 +1,6 @@
 import { env, pipeline, TextStreamer } from '@huggingface/transformers';
-import { localModels, modelBase } from './localModels.js';
+import { cacheName, savedFiles, modelFetcher } from './modelCache.js';
+import { localModels } from './localModels.js';
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import { deviceFailure, deviceReply, onlyAcknowledgement } from './deviceChat.js';
@@ -30,25 +31,14 @@ self.onmessage = async ({ data }) => {
       if (data.fresh) env.useBrowserCache = false;
       const model = data.model === 'tutor' ? localModels.tutor : localModels.compact;
       tokenizerOptions = model === localModels.tutor ? { tokenizer_encode_kwargs: { enable_thinking: false } } : {};
-      const fetchModel = env.fetch;
-      env.fetch = async (url, options) => {
-        const request = () => fetchModel(url, { ...options, cache: data.fresh ? 'reload' : 'default' });
-        let response = await request().catch(() => null);
-        const prefix = modelBase(model);
-        if ((!response || [401, 403, 500, 502, 503, 504].includes(response.status)) && String(url).startsWith(prefix)) {
-          const path = '/device-model/' + model.path + String(url).slice(prefix.length);
-          response = await fetchModel(new URL(path, self.location.href), {
-            credentials: 'omit', cache: 'reload', signal: options?.signal,
-          }).catch(() => null);
-        }
-        if (!response) throw new Error('Failed to fetch');
-        if (response.status === 429) throw new Error('429');
-        if (response.status >= 500 || response.status === 403 || response.status === 401) {
-          throw new Error('Failed to fetch');
-        }
-        return response;
-      };
-      self.postMessage({ type: 'starting' });
+      env.cacheKey = cacheName;
+      env.useBrowserCache = !data.fresh;
+      let downloading = false;
+      env.fetch = modelFetcher(env.fetch, model, data, () => {
+        downloading = true;
+        lastMB = 0;
+      });
+      self.postMessage({ type: 'starting', savedOnly: data.savedOnly });
       generate = await pipeline('text-generation', model.repo, {
         revision: model.revision,
         device: 'wasm', dtype: 'int8',
@@ -56,14 +46,15 @@ self.onmessage = async ({ data }) => {
           const mb = Math.floor(event.loaded / 1e6);
           if (event.status === 'progress' && mb > lastMB) {
             lastMB = mb;
-            self.postMessage({ type: 'progress', mb });
+            self.postMessage({ type: 'progress', mb, downloading });
           }
         },
       });
       stage = 'testing';
       self.postMessage({ type: 'testing' });
       deviceReply(await generate([{ role: 'user', content: 'Say hello.' }], { ...tokenizerOptions, max_new_tokens: 12, do_sample: false }));
-      self.postMessage({ type: 'ready' });
+      const saved = !data.fresh && (await savedFiles(model)).complete;
+      self.postMessage({ type: 'ready', saved, downloading });
     } else if (data.type === 'ask') {
       const plan = revisionPlan(data.messages);
       if (plan) {
