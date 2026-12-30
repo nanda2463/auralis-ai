@@ -536,9 +536,11 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
                 {device.status === 'ready' ? <p>Ready · Local replies only. Check important answers.</p>
                   : device.status === 'loading' ? <p>{device.progress}</p> : <>
                     <p>About 385 MB from Hugging Face and Auralis on first use. Cached when possible. Best for short English questions. This browser stores a separate history.</p>
-                    {device.status === 'failed' && <p role="alert">Couldn’t start the model. Check your connection, free memory and browser storage.</p>}
+                    {device.status === 'failed' && <p role="alert">{device.message}</p>}
                   </>}
               </div>
+              {device.status === 'failed' && ['storage', 'model', 'testing', 'network'].includes(device.failure) &&
+                <button type="button" className="underline" onClick={() => device.load(true)}>Retry without caching</button>}
               {device.status !== 'ready' && <button type="button" className="btn-secondary"
                 onClick={() => device.status === 'loading' ? device.stop() : device.load()}>
                 {device.status === 'loading' ? 'Cancel' : 'Load model'}

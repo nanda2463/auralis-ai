@@ -1,6 +1,19 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deviceMessages, deviceReply, MAX_DEVICE_CHARS } from '../src/utils/deviceChat.js';
+import { deviceFailure, deviceFailures, deviceMessages, deviceReply, MAX_DEVICE_CHARS } from '../src/utils/deviceChat.js';
+
+test('startup errors distinguish download, storage and CPU failures without revealing details', () => {
+  for (const [message, expected] of [
+    ['Failed to fetch', 'network'], ['429', 'limited'], ['CacheStorage', 'storage'],
+    ['WebAssembly compilation failed', 'runtime'], ['Array buffer allocation failed', 'memory'],
+    ['Unknown', 'testing'],
+  ]) {
+    const code = deviceFailure(new Error(message + ' private-detail'), 'testing');
+    assert.equal(code, expected);
+    assert.doesNotMatch(deviceFailures[code], /private-detail/);
+  }
+  assert.equal(deviceFailure({ name: 'QuotaExceededError' }, 'model'), 'storage');
+});
 
 const user = content => ({ role: 'user', content });
 const assistant = content => ({ role: 'assistant', content });

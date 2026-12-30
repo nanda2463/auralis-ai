@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { deviceMessages } from './deviceChat';
+import { deviceMessages, deviceFailures } from './deviceChat';
 
 export function useDeviceChat() {
   const worker = useRef(null);
@@ -7,16 +7,18 @@ export function useDeviceChat() {
   const pending = useRef(null);
   const [status, setStatus] = useState('idle');
   const [progress, setProgress] = useState('');
+  const [failure, setFailure] = useState('');
 
-  function stop(failed = false) {
+  function stop(reason = '') {
     clearTimeout(timer.current);
     worker.current?.terminate();
     worker.current = null;
     pending.current?.reject(Object.assign(new Error('Local generation stopped'), {
-      code: failed ? 'DEVICE_FAILED' : 'ERR_CANCELED',
+      code: reason ? 'DEVICE_FAILED' : 'ERR_CANCELED',
     }));
     pending.current = null;
-    setStatus(failed ? 'failed' : 'idle');
+    setFailure(reason);
+    setStatus(reason ? 'failed' : 'idle');
   }
 
   useEffect(() => () => {
@@ -27,22 +29,25 @@ export function useDeviceChat() {
     pending.current = null;
   }, []);
 
-  function load() {
+  function load(fresh = false) {
     if (worker.current) return;
     setStatus('loading');
-    setProgress('Checking browser cache and loading model…');
+    setProgress('Starting AI worker…');
     try {
       const instance = new Worker(new URL('./deviceChat.worker.js', import.meta.url), { type: 'module' });
       worker.current = instance;
       const deadline = () => {
         clearTimeout(timer.current);
-        timer.current = setTimeout(() => stop(true), 180000);
+        timer.current = setTimeout(() => stop('timeout'), 180000);
       };
-      instance.onerror = () => { if (worker.current === instance) stop(true); };
+      instance.onerror = () => { if (worker.current === instance) stop('worker'); };
       instance.onmessage = ({ data }) => {
         if (worker.current !== instance) return;
         clearTimeout(timer.current);
-        if (data.type === 'progress' || data.type === 'testing') {
+        if (data.type === 'starting') {
+          deadline();
+          setProgress(fresh ? 'Downloading a fresh copy…' : 'Checking browser cache and loading model…');
+        } else if (data.type === 'progress' || data.type === 'testing') {
           deadline();
           setProgress(data.type === 'testing' ? 'Testing a short local reply…' : 'Loading model · ' + data.mb + ' MB');
         } else if (data.type === 'ready') {
@@ -50,11 +55,11 @@ export function useDeviceChat() {
         } else if (data.type === 'reply') {
           pending.current?.resolve({ reply: data.reply, executionSource: 'browser', model: 'SmolLM2-360M' });
           pending.current = null;
-        } else stop(true);
+        } else stop(Object.hasOwn(deviceFailures, data.reason) ? data.reason : 'worker');
       };
       deadline();
-      instance.postMessage({ type: 'load' });
-    } catch { stop(true); }
+      instance.postMessage({ type: 'load', fresh });
+    } catch { stop('worker'); }
   }
 
   function ask(messages, signal) {
@@ -64,10 +69,10 @@ export function useDeviceChat() {
     signal.addEventListener('abort', abort, { once: true });
     return new Promise((resolve, reject) => {
       pending.current = { resolve, reject };
-      timer.current = setTimeout(() => stop(true), 180000);
+      timer.current = setTimeout(() => stop('timeout'), 180000);
       worker.current.postMessage({ type: 'ask', messages: turns });
     }).finally(() => signal.removeEventListener('abort', abort));
   }
 
-  return { status, progress, load, stop, ask };
+  return { status, progress, load, stop, ask, failure, message: deviceFailures[failure] };
 }
