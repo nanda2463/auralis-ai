@@ -1,4 +1,6 @@
 import { useDeviceChat } from '../utils/useDeviceChat';
+import StudySources from '../components/StudySources';
+import { checkExamReply, concernsAppsc, commission, syllabus, studyGuide, tutorPrompt } from '../utils/studyGuide';
 import { localModels } from '../utils/localModels';
 import { prepareDeviceInput } from '../utils/deviceChat';
 import { Thinking } from '../components/ui/MotionDetails';
@@ -133,6 +135,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
   const [lastFailedMessages, setLastFailedMessages] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
   const [attachedFile, setAttachedFile] = useState(null); // { name, content }
+  const guide = !attachedFile && studyGuide(messages, input);
   const [availableModels, setAvailableModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState('');
   const [providers, setProviders] = useState([]);
@@ -275,6 +278,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
 
     try {
       const data = local ? await device.ask(conversationMessages, controller.signal) : await sendGeneralChat({
+        systemPrompt: tutorPrompt(conversationMessages),
         messages: conversationMessages.map((m) => ({ role: m.role, content: m.content })),
         model: selectedModelInfo?.modelId,
         providerId: selectedModelInfo?.providerId,
@@ -285,6 +289,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
         throw Object.assign(new Error('Empty reply'), { code: 'EMPTY_REPLY' });
       }
 
+      const reply = checkExamReply(conversationMessages, data.reply);
       const meta =
         data.provider || data.model
           ? {
@@ -296,10 +301,10 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
           : null;
 
       if (local) {
-        const updated = [...conversationMessages, { role: 'assistant', content: data.reply, meta }];
+        const updated = [...conversationMessages, { role: 'assistant', content: reply, meta }];
         setMessages(updated);
         saveConversationSnapshot(updated);
-      } else streamAssistantMessage(data.reply, conversationMessages, meta);
+      } else streamAssistantMessage(reply, conversationMessages, meta);
     } catch (err) {
       if (local && err?.code === 'ERR_CANCELED') {
         setErrorMsg('Stopped. Load the model again to retry.');
@@ -326,7 +331,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
   const sendMessage = async (e) => {
     if (e) e.preventDefault();
     if (inFlightRef.current || loading) return;
-    if (blocked || (!input.trim() && !attachedFile)) return;
+    if ((blocked && !guide) || (!input.trim() && !attachedFile)) return;
 
     const composedContent = local ? prepareDeviceInput(input, attachedFile) : { content: attachedFile
       ? `${input.trim()}\n\n[Attached File: ${attachedFile.name}]\n\`\`\`\n${attachedFile.content.slice(0, 12000)}\n\`\`\``
@@ -337,6 +342,15 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
     setInput('');
     setAttachedFile(null);
 
+    if (guide) {
+      clearInterval(revealTimer.current);
+      const updated = [...newMessages, guide];
+      setErrorMsg('');
+      setLastFailedMessages(null);
+      setMessages(updated);
+      saveConversationSnapshot(updated);
+      return;
+    }
     await dispatchChatRequest(newMessages);
   };
 
@@ -573,6 +587,11 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
                 >
                   {msg.excerpted && <p className="text-sm mb-2">Auralis used selected passages. Only these excerpts are saved with your question.</p>}
                   <MessageContent content={msg.content} />
+                  {msg.meta?.guide === 'appsc' && <div className="mt-3 flex flex-wrap gap-3 text-xs">
+                    <span>Study guide</span>
+                    <a className="underline" href={syllabus} target="_blank" rel="noreferrer">2023 syllabus · PDF mirror</a>
+                    <a className="underline" href={commission} target="_blank" rel="noreferrer">APPSC official site</a>
+                  </div>}
                   {import.meta.env.DEV && msg.meta && (
                     <div className="mt-2 pt-1.5 border-t border-white/10 text-[10px] font-mono text-zinc-400">
                       DEV: {msg.meta.provider} • {msg.meta.model || 'n/a'} ({msg.meta.executionSource})
@@ -585,7 +604,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
             {loading && (
               <div className="flex justify-start">
                 <div className="px-4 py-3 rounded-xl bg-zinc-950/80 border border-white/[0.08] flex items-center gap-3 text-xs text-zinc-300">
-                  {local && device.partial ? <div className="whitespace-pre-wrap break-words min-w-0 text-sm">{device.partial}</div> : <Thinking>
+                  {local && device.partial && !concernsAppsc(messages) ? <div className="whitespace-pre-wrap break-words min-w-0 text-sm">{device.partial}</div> : <Thinking>
                     {local ? 'Generating on your device...' : slowNotice
                       ? 'Still reasoning on cloud model (up to 90s)...'
                       : 'Generating response...'}
@@ -633,7 +652,9 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
           </div>
 
           {/* Composer */}
+          <StudySources onUse={text => { setInput(value => value + text); composerRef.current?.focus(); }} />
           <form onSubmit={sendMessage} className="thread-composer space-y-2">
+            {guide && <small>APPSC study guide · No model or download needed</small>}
             {attachedFile && (
               <div className="inline-flex items-center space-x-2 px-2.5 py-1 rounded-md bg-violet-500/15 border border-violet-500/30 text-xs text-violet-200">
                 <Paperclip className="w-3 h-3" />
@@ -677,7 +698,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
 
               <button
                 type="submit"
-                aria-label="Send message" disabled={blocked || loading || (!input.trim() && !attachedFile)}
+                aria-label="Send message" disabled={(blocked && !guide) || loading || (!input.trim() && !attachedFile)}
                 className="btn-primary py-2.5 px-4 disabled:opacity-40"
               >
                 <Send className="w-4 h-4" />

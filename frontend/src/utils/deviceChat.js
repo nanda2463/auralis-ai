@@ -1,3 +1,4 @@
+import { tutorPrompt } from './studyGuide.js';
 export const MAX_DEVICE_CHARS = 3200;
 
 const terms = text => new Set(text.toLowerCase().match(/[\p{L}\p{N}_]{2,}/gu) || []);
@@ -81,7 +82,7 @@ export function deviceMessages(messages) {
     instruction += ' For a timed study session use these three intervals in minutes: 0–' + review + ' recall, ' + review + '–' + (total - review) + ' practice, ' + (total - review) + '–' + total + ' check. Give a specific task for each.';
   }
   return [
-    { role: 'system', content: instruction },
+    { role: 'system', content: instruction + ' ' + tutorPrompt(messages) },
     ...turns.map(({ role, content }) => ({ role, content })),
   ];
 }
