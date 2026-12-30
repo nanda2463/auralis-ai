@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { deviceFailure, deviceFailures, deviceMessages, deviceReply, MAX_DEVICE_CHARS } from '../src/utils/deviceChat.js';
+import { deviceFailure, deviceFailures, deviceMessages, deviceReply, MAX_DEVICE_CHARS, prepareDeviceInput } from '../src/utils/deviceChat.js';
 
 test('startup errors distinguish download, storage and CPU failures without revealing details', () => {
   for (const [message, expected] of [
@@ -27,8 +27,25 @@ test('on-device context excludes the greeting, metadata and incomplete pairs', (
 test('local context drops old pairs without truncating the current question', () => {
   const full = user('x'.repeat(MAX_DEVICE_CHARS));
   assert.deepEqual(deviceMessages([user('old'), assistant('reply'), full]).slice(1), [full]);
-  assert.throws(() => deviceMessages([user(full.content + 'x')]), /3,200/);
+  const long = deviceMessages([user(full.content + ' What is entropy?')]).at(-1);
+  assert.ok(long.content.length <= MAX_DEVICE_CHARS);
+  assert.match(long.content, /What is entropy/);
   assert.throws(() => deviceMessages([user('  ')]));
+});
+
+test('local questions retrieve relevant passages beyond the old file cutoff', () => {
+  const file = { name: 'notes.md', content: 'notes '.repeat(8000) + 'The cobalt sample is blue. ' + 'notes '.repeat(12000) };
+  const result = prepareDeviceInput('What color is cobalt?', file);
+  assert.equal(result.excerpted, true);
+  assert.match(result.content, /cobalt sample is blue/);
+  assert.ok(result.content.length <= MAX_DEVICE_CHARS);
+  assert.match(result.content, /^What color is cobalt/);
+});
+
+test('attachment alone uses representative excerpts including the end', () => {
+  const result = prepareDeviceInput('', { name: 'notes.txt', content: 'Start ' + 'abc '.repeat(50000) + 'Conclusion' });
+  assert.match(result.content, /Summarize[\s\S]*Start[\s\S]*Conclusion/);
+  assert.ok(result.content.length <= MAX_DEVICE_CHARS);
 });
 
 test('device readiness requires a non-empty generated assistant turn', () => {

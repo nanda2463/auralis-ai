@@ -1,5 +1,38 @@
 export const MAX_DEVICE_CHARS = 3200;
 
+const terms = text => new Set(text.toLowerCase().match(/[\p{L}\p{N}_]{2,}/gu) || []);
+
+// Keep CPU inference bounded while searching the entire input, including its end.
+export function prepareDeviceInput(input, file) {
+  const question = input.trim() || 'Summarize the attached text.';
+  const label = file ? '\n\n[Attached File: ' + file.name.slice(0, 180) + ']\n' : '';
+  const full = question + label + (file?.content || '');
+  if (full.length <= MAX_DEVICE_CHARS) return { content: full };
+
+  const prompt = question.length <= 2200 ? question
+    : question.slice(0, 1100) + '\n…\n' + question.slice(-1100);
+  const prefix = prompt + label + '\nSelected excerpts:\n';
+  const source = (question.length > 2200 ? question + '\n' : '') + (file?.content || '');
+  const keywords = terms(question.length <= 2200 ? question : question.slice(-250));
+  for (const word of 'the and for what where when which how does this that from explain summarize summary please text attached'.split(' ')) keywords.delete(word);
+  const width = Math.floor((MAX_DEVICE_CHARS - prefix.length - 20) / 5);
+  const chunks = [];
+  for (let start = 0; start < source.length; start += width - 50) {
+    const text = source.slice(start, start + width);
+    let score = 0;
+    for (const term of terms(text)) if (keywords.has(term)) score++;
+    chunks.push({ start, text, score });
+    if (start + width >= source.length) break;
+  }
+  const selected = new Set(chunks.filter(c => c.score).sort((a,b) => b.score - a.score).slice(0, 5));
+  for (const fraction of [0, 1, .5, .25, .75]) {
+    if (selected.size === 5) break;
+    selected.add(chunks[Math.round(fraction * (chunks.length - 1))]);
+  }
+  const excerpts = [...selected].sort((a,b) => a.start - b.start).map(c => c.text);
+  return { content: prefix + excerpts.join('\n…\n'), excerpted: true };
+}
+
 export const deviceFailures = {
   worker: 'The browser could not open the AI worker. Refresh Auralis and retry in a current Chrome or Edge tab.',
   wasm: 'WebAssembly with SIMD is unavailable in this browser. Try a current Chrome or Edge browser that supports WebAssembly.',
@@ -28,11 +61,9 @@ export function deviceFailure(error, stage) {
 export function deviceMessages(messages) {
   const last = messages.at(-1);
   if (last?.role !== 'user' || !last.content?.trim()) throw new Error('Enter a question.');
-  if (last.content.length > MAX_DEVICE_CHARS) {
-    throw new Error('On-device chat accepts up to 3,200 characters including attachments. Send a shorter excerpt.');
-  }
-  const turns = [last];
-  let remaining = MAX_DEVICE_CHARS - last.content.length;
+  const current = prepareDeviceInput(last.content);
+  const turns = [{ role: 'user', content: current.content }];
+  let remaining = MAX_DEVICE_CHARS - current.content.length;
   for (let i = messages.length - 3; i >= 0; i -= 2) {
     const question = messages[i];
     const answer = messages[i + 1];

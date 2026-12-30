@@ -1,5 +1,5 @@
 import { useDeviceChat } from '../utils/useDeviceChat';
-import { MAX_DEVICE_CHARS } from '../utils/deviceChat';
+import { prepareDeviceInput } from '../utils/deviceChat';
 import { Thinking } from '../components/ui/MotionDetails';
 import { useAuth } from '../context/AuthContext';
 import { accountKey, readHistory } from '../utils/accountStorage';
@@ -236,7 +236,8 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
       return;
     }
     const text = await file.text();
-    setAttachedFile({ name: file.name, content: text.slice(0, 12000) });
+    setAttachedFile({ name: file.name, content: text });
+    e.target.value = '';
   };
 
   // Progressive reveal for smooth streaming UX
@@ -326,16 +327,10 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
     if (inFlightRef.current || loading) return;
     if (blocked || (!input.trim() && !attachedFile)) return;
 
-    const composedContent = attachedFile
-      ? `${input.trim()}\n\n[Attached File: ${attachedFile.name}]\n\`\`\`\n${attachedFile.content}\n\`\`\``
-      : input.trim();
-
-    if (local && composedContent.length > MAX_DEVICE_CHARS) {
-      setErrorMsg('On-device chat accepts 3,200 characters including attachments. Send a shorter excerpt.');
-      setLastFailedMessages(null);
-      return;
-    }
-    const userMsg = { role: 'user', content: composedContent };
+    const composedContent = local ? prepareDeviceInput(input, attachedFile) : { content: attachedFile
+      ? `${input.trim()}\n\n[Attached File: ${attachedFile.name}]\n\`\`\`\n${attachedFile.content.slice(0, 12000)}\n\`\`\``
+      : input.trim() };
+    const userMsg = { role: 'user', ...composedContent };
     const newMessages = [...messages, userMsg];
     setMessages(newMessages);
     setInput('');
@@ -564,6 +559,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
                 <div
                   className="thread-message" data-author={msg.role}
                 >
+                  {msg.excerpted && <p className="text-sm mb-2">Auralis used selected passages. Only these excerpts are saved with your question.</p>}
                   <MessageContent content={msg.content} />
                   {import.meta.env.DEV && msg.meta && (
                     <div className="mt-2 pt-1.5 border-t border-white/10 text-[10px] font-mono text-zinc-400">
