@@ -34,7 +34,11 @@ test('source review and citation filtering use only the selected public query', 
     if (url.includes('onrender.com')) return Response.json({data:{user:{id:2}}});
     assert.equal(options.headers.authorization,undefined);
     assert.ok(!url.includes('private'));
-    return Response.json({query:{pages:{1:{title:'Ice',pageid:1,extract:'Ice is less dense than water.'}}}});
+    return Response.json({query:{pages:{
+      1:{title:'Ice',pageid:1,extract:'Ice is less dense than water.'},
+      2:{title:'Ice (disambiguation)',pageid:2,extract:'Songs and movies'},
+      3:{title:'Ice hockey',pageid:3,extract:'A sport'},
+    }}});
   });
   const env = { CHAT_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>new Response()})},
     AI:{run:async(m,args)=>{calls.push(args);return {response:'Ice floats [1] [8]'};}} };
@@ -42,6 +46,7 @@ test('source review and citation filtering use only the selected public query', 
   assert.equal(data.checked,true);
   assert.equal(calls.length,2);
   assert.equal(data.sources.length,1);
+  assert.equal(data.sources[0].title,'Ice');
   assert.equal(data.reply.trim(),'Ice floats [1]');
   assert.equal((await (await tutor(request('private question'),env)).json()).checked,false);
 });

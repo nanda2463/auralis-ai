@@ -51,11 +51,14 @@ export async function searchWeb(query) {
   if (!response.ok) throw new Error('Search failed');
   const data = await response.json();
   if (data.error) throw new Error('Search failed');
-  return Object.values(data.query?.pages || {}).filter(p => Number.isSafeInteger(p.pageid) &&
-    typeof p.title === 'string' && typeof p.extract === 'string' && p.extract.trim())
+  const pages = Object.values(data.query?.pages || {}).filter(p => Number.isSafeInteger(p.pageid) &&
+    typeof p.title === 'string' && typeof p.extract === 'string' && p.extract.trim() &&
+    !/\(disambiguation\)$/i.test(p.title) && !/may (also )?refer to:/i.test(p.extract))
     .sort((a,b) => a.index-b.index).slice(0,3).map(p => ({
       title: p.title.slice(0,120), text: p.extract.slice(0,550), url: 'https://en.wikipedia.org/?curid=' + p.pageid,
     }));
+  const exact = pages.find(p => p.title.toLowerCase() === query.toLowerCase());
+  return exact ? [exact] : pages;
 }
 
 export async function tutor(request, env) {
@@ -81,13 +84,13 @@ export async function tutor(request, env) {
     const budget = env.CHAT_BUDGET.get(env.CHAT_BUDGET.idFromName('daily'));
     // Round up the published per-token rates. Reserve for both bounded calls,
     // including framing overhead, before contacting any search or AI service.
-    const units = 900;
-    const permit = await budget.fetch('https://internal/reserve', { method: 'POST', body: JSON.stringify({ id: user.id, units }) });
-    if (!permit.ok) return json({ message: 'Free daily limit reached. Try on-device chat, your provider or return tomorrow (UTC).' }, 429);
     const current = turns.at(-1).content;
     const context = turns.filter(t => t.role === 'user').slice(-2).map(t => t.content).join(' ');
     const refs = references(context);
     const query = typeof body.query === 'string' ? body.query.trim().slice(0,120) : '';
+    const units = query || refs.length ? 900 : 450;
+    const permit = await budget.fetch('https://internal/reserve', { method: 'POST', body: JSON.stringify({ id: user.id, units }) });
+    if (!permit.ok) return json({ message: 'Free daily limit reached. Try on-device chat, your provider or return tomorrow (UTC).' }, 429);
     let searchFailed = false;
     if (query) refs.push(...await searchWeb(query).catch(() => { searchFailed = true; return []; }));
     const evidence = refs.map((s,i) => '[' + (i+1) + '] ' + s.title + ' ' + s.text).join('\n');
@@ -111,7 +114,7 @@ export async function tutor(request, env) {
       checked = true;
     }
     reply = reply.replace(/\[(\d+)\]/g, (tag,n) => refs[Number(n)-1] ? tag : '');
-    return json({ reply, checked, searchFailed, sources: refs.map(({title,url}) => ({title,url})), model: 'Llama 3.3 70B' });
+    return json({ reply, checked, searchFailed, sources: refs.map(({title,url}) => ({title,url})), model: 'Llama 3.3 70B' }, 200);
   } catch (error) {
     const code = String(error?.message || '').match(/\b(?:[1-9]\d{3,4}|429|503|403)\b/)?.[0];
     const reason = /not a function/i.test(error?.message) ? 'configuration' :
