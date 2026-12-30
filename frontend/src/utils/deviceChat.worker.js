@@ -1,4 +1,5 @@
-import { env, pipeline } from '@huggingface/transformers';
+import { env, pipeline, TextStreamer } from '@huggingface/transformers';
+import { localModels, modelBase } from './localModels.js';
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import { deviceFailure, deviceReply, onlyAcknowledgement } from './deviceChat.js';
@@ -13,6 +14,7 @@ env.backends.onnx.wasm.wasmPaths = {
   mjs: new URL(mjs, self.location.href).href,
 };
 let generate;
+let tokenizerOptions;
 let lastMB = 0;
 
 self.onmessage = async ({ data }) => {
@@ -26,13 +28,15 @@ self.onmessage = async ({ data }) => {
         return;
       }
       if (data.fresh) env.useBrowserCache = false;
+      const model = data.model === 'tutor' ? localModels.tutor : localModels.compact;
+      tokenizerOptions = model === localModels.tutor ? { tokenizer_encode_kwargs: { enable_thinking: false } } : {};
       const fetchModel = env.fetch;
       env.fetch = async (url, options) => {
         const request = () => fetchModel(url, { ...options, cache: data.fresh ? 'reload' : 'default' });
         let response = await request().catch(() => null);
-        const prefix = 'https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct/resolve/a10cc1512eabd3dde888204e902eca88bddb4951/';
+        const prefix = modelBase(model);
         if ((!response || [401, 403, 500, 502, 503, 504].includes(response.status)) && String(url).startsWith(prefix)) {
-          const path = '/device-model/' + String(url).slice(prefix.length);
+          const path = '/device-model/' + model.path + String(url).slice(prefix.length);
           response = await fetchModel(new URL(path, self.location.href), {
             credentials: 'omit', cache: 'reload', signal: options?.signal,
           }).catch(() => null);
@@ -45,8 +49,8 @@ self.onmessage = async ({ data }) => {
         return response;
       };
       self.postMessage({ type: 'starting' });
-      generate = await pipeline('text-generation', 'HuggingFaceTB/SmolLM2-360M-Instruct', {
-        revision: 'a10cc1512eabd3dde888204e902eca88bddb4951',
+      generate = await pipeline('text-generation', model.repo, {
+        revision: model.revision,
         device: 'wasm', dtype: 'int8',
         progress_callback(event) {
           const mb = Math.floor(event.loaded / 1e6);
@@ -58,7 +62,7 @@ self.onmessage = async ({ data }) => {
       });
       stage = 'testing';
       self.postMessage({ type: 'testing' });
-      deviceReply(await generate([{ role: 'user', content: 'Say hello.' }], { max_new_tokens: 6, do_sample: false }));
+      deviceReply(await generate([{ role: 'user', content: 'Say hello.' }], { ...tokenizerOptions, max_new_tokens: 12, do_sample: false }));
       self.postMessage({ type: 'ready' });
     } else if (data.type === 'ask') {
       const plan = revisionPlan(data.messages);
@@ -66,9 +70,17 @@ self.onmessage = async ({ data }) => {
         self.postMessage({ type: 'reply', reply: plan, planner: true });
         return;
       }
-      const options = { max_new_tokens: 384, do_sample: false, repetition_penalty: 1.12 };
+      const options = {
+        ...tokenizerOptions, max_new_tokens: 320, do_sample: false, repetition_penalty: 1.1,
+        no_repeat_ngram_size: 8,
+        streamer: new TextStreamer(generate.tokenizer, {
+          skip_prompt: true, skip_special_tokens: true,
+          callback_function: text => self.postMessage({ type: 'chunk', text }),
+        }),
+      };
       let reply = deviceReply(await generate(data.messages, options));
       if (onlyAcknowledgement(reply)) {
+        self.postMessage({ type: 'chunk', reset: true });
         const retry = data.messages.map((turn, i) => i === data.messages.length - 1
           ? { ...turn, content: turn.content + '\nGive three concrete steps with an example. Begin with step 1.' }
           : turn);

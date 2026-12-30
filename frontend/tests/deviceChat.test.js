@@ -18,6 +18,14 @@ test('startup errors distinguish download, storage and CPU failures without reve
 const user = content => ({ role: 'user', content });
 const assistant = content => ({ role: 'assistant', content });
 
+test('a timed study request gets precise intervals and a follow-up keeps the topic', () => {
+  const ask = user('I have 30 minutes to revise photosynthesis. Give me a timed plan and one practice question.');
+  assert.match(deviceMessages([ask])[0].content, /0–6 recall, 6–24 practice, 24–30 check/);
+  const follow = deviceMessages([ask, assistant('How do leaves capture light?'), user('Give me a hint.')]);
+  assert.equal(follow[1].content, ask.content);
+  assert.doesNotMatch(follow[0].content, /intervals/);
+});
+
 test('on-device context excludes the greeting, metadata and incomplete pairs', () => {
   const messages = [assistant('Welcome'), user('Question'), { ...assistant('Answer'), meta: { model: 'ignored' } }, user('Next')];
   assert.deepEqual(deviceMessages(messages).slice(1), [user('Question'), assistant('Answer'), user('Next')]);

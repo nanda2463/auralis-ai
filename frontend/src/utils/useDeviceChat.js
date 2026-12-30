@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { deviceMessages, deviceFailures } from './deviceChat';
+import { localModels } from './localModels';
 
 export function useDeviceChat() {
   const worker = useRef(null);
@@ -8,6 +9,18 @@ export function useDeviceChat() {
   const [status, setStatus] = useState('idle');
   const [progress, setProgress] = useState('');
   const [failure, setFailure] = useState('');
+  const [partial, setPartial] = useState('');
+  const [model, setModel] = useState(() => {
+    try { return localStorage.getItem('auralis.localModel') === 'compact' ? 'compact' : 'tutor'; }
+    catch { return 'tutor'; }
+  });
+
+  function selectModel(next) {
+    if (pending.current || !Object.hasOwn(localModels, next)) return;
+    stop();
+    setModel(next);
+    try { localStorage.setItem('auralis.localModel', next); } catch { /* Session only */ }
+  }
 
   function stop(reason = '') {
     clearTimeout(timer.current);
@@ -18,6 +31,7 @@ export function useDeviceChat() {
     }));
     pending.current = null;
     setFailure(reason);
+    setPartial('');
     setStatus(reason ? 'failed' : 'idle');
   }
 
@@ -52,13 +66,17 @@ export function useDeviceChat() {
           setProgress(data.type === 'testing' ? 'Testing a short local reply…' : 'Loading model · ' + data.mb + ' MB');
         } else if (data.type === 'ready') {
           setStatus('ready');
+        } else if (data.type === 'chunk') {
+          deadline();
+          setPartial(value => data.reset ? '' : value + data.text);
         } else if (data.type === 'reply') {
-          pending.current?.resolve({ reply: data.reply, executionSource: 'browser', model: data.planner ? 'Auralis revision planner' : 'SmolLM2-360M' });
+          setPartial('');
+          pending.current?.resolve({ reply: data.reply, executionSource: 'browser', model: data.planner ? 'Auralis revision planner' : localModels[model].label });
           pending.current = null;
         } else stop(Object.hasOwn(deviceFailures, data.reason) ? data.reason : 'worker');
       };
       deadline();
-      instance.postMessage({ type: 'load', fresh });
+      instance.postMessage({ type: 'load', fresh, model });
     } catch { stop('worker'); }
   }
 
@@ -74,5 +92,5 @@ export function useDeviceChat() {
     }).finally(() => signal.removeEventListener('abort', abort));
   }
 
-  return { status, progress, load, stop, ask, failure, message: deviceFailures[failure] };
+  return { status, progress, load, stop, ask, failure, message: deviceFailures[failure], model, selectModel, partial };
 }

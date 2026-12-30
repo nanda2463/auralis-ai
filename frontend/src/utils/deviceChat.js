@@ -72,8 +72,16 @@ export function deviceMessages(messages) {
     if (remaining < 0) break;
     turns.unshift(question, answer);
   }
+  let instruction = 'You are Auralis, a study tutor. Answer directly in plain language. Follow the requested format and number of examples exactly. Build on prior turns. If unsure, say so.';
+  const duration = current.content.match(/\b(\d{1,3})\s*(?:minutes?|mins?)\b/i);
+  if (duration && /\b(plan|schedule|revise|revision)\b/i.test(current.content) && Number(duration[1]) >= 5
+    && !/\b\d+\s*(?:minutes?|mins?)\b/i.test(current.content.slice(duration.index + duration[0].length))) {
+    const total = Number(duration[1]);
+    const review = Math.round(total / 5);
+    instruction += ' For a timed study session use these three intervals in minutes: 0–' + review + ' recall, ' + review + '–' + (total - review) + ' practice, ' + (total - review) + '–' + total + ' check. Give a specific task for each.';
+  }
   return [
-    { role: 'system', content: 'You are Auralis, a study assistant. Give the answer directly. Do not repeat the request or promise to help. For plans, give timed tasks and a practice question. For short follow-ups, continue the previous task. If unsure, say so.' },
+    { role: 'system', content: instruction },
     ...turns.map(({ role, content }) => ({ role, content })),
   ];
 }

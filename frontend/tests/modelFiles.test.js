@@ -13,6 +13,9 @@ test('only fixed public model files stream and client data stays private', async
   const [url, options] = upstream.mock.calls[0].arguments;
   assert.match(url, /^https:\/\/huggingface\.co\/HuggingFaceTB\/SmolLM2-360M-Instruct\/resolve\/[a-f0-9]{40}\/config\.json$/);
   assert.deepEqual(options, { redirect: 'follow' });
+  await worker.fetch(new Request(root + 'qwen3/onnx/model_int8.onnx'));
+  assert.match(upstream.mock.calls[1].arguments[0], /^https:\/\/huggingface\.co\/onnx-community\/Qwen3-0\.6B-ONNX\/resolve\/[a-f0-9]{40}\/onnx\/model_int8\.onnx$/);
+  assert.equal((await worker.fetch(new Request(root + 'qwen3/other'))).status, 404);
 });
 
 test('ordinary routes continue to serve the app', async () => {

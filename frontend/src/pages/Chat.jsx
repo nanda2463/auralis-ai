@@ -1,4 +1,5 @@
 import { useDeviceChat } from '../utils/useDeviceChat';
+import { localModels } from '../utils/localModels';
 import { prepareDeviceInput } from '../utils/deviceChat';
 import { Thinking } from '../components/ui/MotionDetails';
 import { useAuth } from '../context/AuthContext';
@@ -527,10 +528,17 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
           {local ? (
             <div className="device-info">
               <div role="status">
-                <strong>SmolLM2 · On this device</strong>
+                <label>On this device{' '}
+                  <select aria-label="On-device model" className="rounded-lg p-1 bg-inherit font-semibold"
+                    value={device.model} disabled={loading || device.status === 'loading'}
+                    onChange={event => device.selectModel(event.target.value)}>
+                    <option value="tutor">Tutor · Qwen3</option>
+                    <option value="compact">Compact · SmolLM2</option>
+                  </select>
+                </label>
                 {device.status === 'ready' ? <p>Ready · Local replies only. Check important answers.</p>
                   : device.status === 'loading' ? <p>{device.progress}</p> : <>
-                    <p>About 385 MB from Hugging Face and Auralis on first use. Cached when possible. Best for short English questions. This browser stores a separate history.</p>
+                    <p>About {localModels[device.model].size} on first load from Hugging Face or Auralis. {device.model === 'tutor' ? 'For explanations and follow-ups. Uses more memory.' : 'For short English questions.'} Chats stay in this browser.</p>
                     {device.status === 'failed' && <p role="alert">{device.message}</p>}
                   </>}
               </div>
@@ -573,11 +581,11 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
             {loading && (
               <div className="flex justify-start">
                 <div className="px-4 py-3 rounded-xl bg-zinc-950/80 border border-white/[0.08] flex items-center gap-3 text-xs text-zinc-300">
-                  <Thinking>
+                  {local && device.partial ? <div className="whitespace-pre-wrap break-words min-w-0 text-sm">{device.partial}</div> : <Thinking>
                     {local ? 'Generating on your device...' : slowNotice
                       ? 'Still reasoning on cloud model (up to 90s)...'
                       : 'Generating response...'}
-                  </Thinking>
+                  </Thinking>}
                   <button
                     type="button"
                     onClick={() => abortRef.current?.abort()}
