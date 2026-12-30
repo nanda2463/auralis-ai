@@ -53,7 +53,7 @@ export function useDeviceChat() {
         } else if (data.type === 'ready') {
           setStatus('ready');
         } else if (data.type === 'reply') {
-          pending.current?.resolve({ reply: data.reply, executionSource: 'browser', model: 'SmolLM2-360M' });
+          pending.current?.resolve({ reply: data.reply, executionSource: 'browser', model: data.planner ? 'Auralis revision planner' : 'SmolLM2-360M' });
           pending.current = null;
         } else stop(Object.hasOwn(deviceFailures, data.reason) ? data.reason : 'worker');
       };

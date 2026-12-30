@@ -1,7 +1,8 @@
 import { env, pipeline } from '@huggingface/transformers';
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
-import { deviceFailure, deviceReply } from './deviceChat.js';
+import { deviceFailure, deviceReply, onlyAcknowledgement } from './deviceChat.js';
+import { revisionPlan } from './revisionPlan.js';
 
 env.allowLocalModels = false;
 // Use the versioned, same-origin runtime directly instead of creating a blob module.
@@ -60,8 +61,21 @@ self.onmessage = async ({ data }) => {
       deviceReply(await generate([{ role: 'user', content: 'Say hello.' }], { max_new_tokens: 6, do_sample: false }));
       self.postMessage({ type: 'ready' });
     } else if (data.type === 'ask') {
-      const result = await generate(data.messages, { max_new_tokens: 256, do_sample: false });
-      self.postMessage({ type: 'reply', reply: deviceReply(result) });
+      const plan = revisionPlan(data.messages);
+      if (plan) {
+        self.postMessage({ type: 'reply', reply: plan, planner: true });
+        return;
+      }
+      const options = { max_new_tokens: 384, do_sample: false, repetition_penalty: 1.12 };
+      let reply = deviceReply(await generate(data.messages, options));
+      if (onlyAcknowledgement(reply)) {
+        const retry = data.messages.map((turn, i) => i === data.messages.length - 1
+          ? { ...turn, content: turn.content + '\nGive three concrete steps with an example. Begin with step 1.' }
+          : turn);
+        reply = deviceReply(await generate(retry, options));
+        if (onlyAcknowledgement(reply)) reply = 'I couldn’t turn that into useful steps. Which specific topic should we tackle first?';
+      }
+      self.postMessage({ type: 'reply', reply });
     }
   } catch (error) {
     self.postMessage({ type: 'error', reason: deviceFailure(error, stage) });

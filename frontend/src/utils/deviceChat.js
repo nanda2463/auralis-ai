@@ -73,9 +73,15 @@ export function deviceMessages(messages) {
     turns.unshift(question, answer);
   }
   return [
-    { role: 'system', content: 'You are Auralis, a study assistant. Answer briefly and clearly. If unsure, say so.' },
+    { role: 'system', content: 'You are Auralis, a study assistant. Give the answer directly. Do not repeat the request or promise to help. For plans, give timed tasks and a practice question. For short follow-ups, continue the previous task. If unsure, say so.' },
     ...turns.map(({ role, content }) => ({ role, content })),
   ];
+}
+
+export function onlyAcknowledgement(reply) {
+  return reply.length < 220 && !/[?\d\n:]/.test(reply)
+    && /^(?:sure[!,. ]+|of course[!,. ]+|absolutely[!,. ]+)?(?:i[’']?m here to help|i(?: can|[’']d be happy to) help|(?:now that .{1,60}, )?let[’']s (?:get started|start|begin)\b)/i.test(reply.trim())
+    && !/[.!]\s+\w/.test(reply.trim().replace(/^(sure|of course|absolutely)[!.]\s+/i, ''));
 }
 
 export function deviceReply(output) {

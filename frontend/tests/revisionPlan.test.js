@@ -1,0 +1,31 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { deviceMessages, onlyAcknowledgement } from '../src/utils/deviceChat.js';
+import { revisionPlan } from '../src/utils/revisionPlan.js';
+
+const user = content => ({ role: 'user', content });
+const request = user('Help me plan my revision for upsc');
+const empty = "I'm here to help you plan your revision for the Upsc.";
+
+test('revision starts immediately and continues after either old or new response', () => {
+  const plan = revisionPlan(deviceMessages([request]));
+  assert.match(plan, /7\. \*\*Mixed review/);
+  for (const content of [empty, plan]) {
+    const next = revisionPlan(deviceMessages([request, { role: 'assistant', content }, user('yes start now')]));
+    assert.match(next, /15-minute timer/);
+    assert.match(next, /Can a citizen/);
+  }
+});
+
+test('respects duration and leaves specific requests to inference', () => {
+  assert.match(revisionPlan([user('UPSC revision plan for 30 minutes daily')]), /8 minutes recalling/);
+  for (const text of ['UPSC revision plan for geography', 'yes start now', 'UPSC revision plan for 3 days', 'Explain UPSC']) {
+    assert.equal(revisionPlan([user(text)]), null);
+  }
+});
+
+test('detects both reported empty promises but preserves concrete replies', () => {
+  assert.ok(onlyAcknowledgement(empty));
+  assert.ok(onlyAcknowledgement("Now that we've started, let's get started on your revision for the Upsc."));
+  assert.equal(onlyAcknowledgement("Let's start with 10 questions."), false);
+});
