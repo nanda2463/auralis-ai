@@ -4,7 +4,7 @@ import { localModels } from './localModels.js';
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import { deviceFailure, deviceReply, onlyAcknowledgement } from './deviceChat.js';
-import { revisionPlan, studyTask, formatExercise } from './revisionPlan.js';
+import { studyTask, formatExercise } from './revisionPlan.js';
 
 env.allowLocalModels = false;
 // Use the versioned, same-origin runtime directly instead of creating a blob module.
@@ -56,11 +56,6 @@ self.onmessage = async ({ data }) => {
       const saved = !data.fresh && (await savedFiles(model)).complete;
       self.postMessage({ type: 'ready', saved, downloading });
     } else if (data.type === 'ask') {
-      const plan = revisionPlan(data.messages);
-      if (plan) {
-        self.postMessage({ type: 'reply', reply: plan, planner: true });
-        return;
-      }
       const task = studyTask(data.messages);
       if (task) {
         self.postMessage({ type: 'chunk', text: task.prefix });

@@ -2,6 +2,31 @@ import axios from 'axios';
 
 export const AI_CHAT_TIMEOUT_MS = 90000;
 
+export async function sendTutor(history, signal) {
+  const messages = [];
+  const encoder = new TextEncoder();
+  for (const { role, content } of history.slice(-8).reverse()) {
+    if (messages.length && encoder.encode(JSON.stringify([{ role, content }, ...messages])).length > 6000) break;
+    messages.unshift({ role, content });
+  }
+  if (messages[0]?.role === 'assistant') messages.shift();
+  const headers = { 'Content-Type': 'application/json' };
+  const token = axios.defaults.headers.common.Authorization;
+  if (token) headers.Authorization = token;
+  const response = await fetch('/api/tutor', {
+    method: 'POST', headers, redirect: 'error', credentials: 'omit',
+    signal: AbortSignal.any([signal, AbortSignal.timeout(AI_CHAT_TIMEOUT_MS)]),
+    body: JSON.stringify({ messages, query: history.at(-1)?.query }),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok || !data.reply) {
+    const message = response.status === 401 ? 'Please sign in again.' :
+      response.status === 413 ? 'Send a shorter excerpt.' : data.message || 'Cloud tutor unavailable. Try another mode.';
+    throw Object.assign(new Error(message), { response: { status: response.status, data: { message } } });
+  }
+  return data;
+}
+
 export function formatAiChatError(err, fallbackMsg = 'Unable to reach Auralis AI right now.') {
   if (!err) return fallbackMsg;
   if (err.code === 'ERR_CANCELED') return 'Request cancelled.';

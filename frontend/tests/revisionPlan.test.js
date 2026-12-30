@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deviceMessages, onlyAcknowledgement } from '../src/utils/deviceChat.js';
-import { revisionPlan, studyTask, formatExercise } from '../src/utils/revisionPlan.js';
+import { studyTask, formatExercise } from '../src/utils/revisionPlan.js';
 
 test('formatting removes duplicate labels and keeps answers out of hint text', () => {
   assert.equal(formatExercise({ prefix: '' }, '**Practice Question:**  \nWhat is light? Why?'), 'What is light?');
@@ -20,23 +20,15 @@ test('scheduler covers all minutes, separates the exercise and anchors hints to 
 });
 
 const user = content => ({ role: 'user', content });
-const request = user('Help me plan my revision for upsc');
+
 const empty = "I'm here to help you plan your revision for the Upsc.";
 
-test('revision starts immediately and continues after either old or new response', () => {
-  const plan = revisionPlan(deviceMessages([request]));
-  assert.match(plan, /7\. \*\*Mixed review/);
-  for (const content of [empty, plan]) {
-    const next = revisionPlan(deviceMessages([request, { role: 'assistant', content }, user('yes start now')]));
-    assert.match(next, /15-minute timer/);
-    assert.match(next, /Can a citizen/);
-  }
-});
-
-test('respects duration and leaves specific requests to inference', () => {
-  assert.match(revisionPlan([user('UPSC revision plan for 30 minutes daily')]), /8 minutes recalling/);
-  for (const text of ['UPSC revision plan for geography', 'yes start now', 'UPSC revision plan for 3 days', 'Explain UPSC']) {
-    assert.equal(revisionPlan([user(text)]), null);
+test('revision planning passes the actual topic, time and follow-up to the model', () => {
+  for (const topic of ['UPSC', 'organic chemistry', 'APPSC Group II']) {
+    const content = 'Help me plan my revision for ' + topic + ' in 30 minutes';
+    const turns = deviceMessages([user(content), {role:'assistant', content:empty}, user('yes start now')]);
+    assert.equal(turns[1].content, content);
+    assert.equal(turns.at(-1).content, 'yes start now');
   }
 });
 

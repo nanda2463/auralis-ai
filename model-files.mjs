@@ -1,9 +1,12 @@
 import { localModels, modelBase } from './frontend/src/utils/localModels.js';
+import { tutor } from './tutor.mjs';
+export { ChatBudget } from './tutor.mjs';
 const files = new Set(['config.json', 'generation_config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/model_int8.onnx']);
 
 export default {
   async fetch(request, env) {
     const { pathname } = new URL(request.url);
+    if (pathname === '/api/tutor') return tutor(request, env);
     if (!pathname.startsWith('/device-model/')) return env.ASSETS.fetch(request);
     const path = pathname.slice('/device-model/'.length);
     const model = path.startsWith(localModels.tutor.path) ? localModels.tutor : localModels.compact;

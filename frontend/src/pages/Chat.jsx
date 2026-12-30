@@ -1,6 +1,6 @@
 import { useDeviceChat } from '../utils/useDeviceChat';
 import StudySources from '../components/StudySources';
-import { checkExamReply, concernsAppsc, commission, syllabus, studyGuide, tutorPrompt } from '../utils/studyGuide';
+import { tutorPrompt } from '../utils/studyGuide';
 import { localModels } from '../utils/localModels';
 import { prepareDeviceInput } from '../utils/deviceChat';
 import { Thinking } from '../components/ui/MotionDetails';
@@ -13,6 +13,7 @@ import axios from 'axios';
 import Navbar from '../components/Navbar';
 import { useNeural } from '../context/NeuralContext';
 import {
+  sendTutor,
   sendGeneralChat,
   endWellnessChatSession,
   formatAiChatError,
@@ -104,18 +105,24 @@ const Chat = () => {
 
 function ChatMode({ historyKey }) {
   const key = historyKey + ':mode';
-  const [local, setLocal] = useState(() => {
-    try { return localStorage.getItem(key) === 'device'; } catch { return false; }
+  const [mode, setMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem(key);
+      return ['device', 'provider', 'tutor'].includes(saved) ? saved : 'tutor';
+    } catch { return 'tutor'; }
   });
-  function switchMode() {
-    try { localStorage.setItem(key, local ? 'provider' : 'device'); } catch { /* Session only. */ }
-    setLocal(!local);
+  function switchMode(next) {
+    try { localStorage.setItem(key, next); } catch { /* Session only. */ }
+    setMode(next);
   }
-  const scopedKey = local ? historyKey + ':device' : historyKey;
-  return <AccountChat key={scopedKey} historyKey={scopedKey} local={local} switchMode={switchMode} />;
+  const scopedKey = mode === 'provider' ? historyKey : historyKey + ':' + mode;
+  return <AccountChat key={scopedKey} historyKey={scopedKey} mode={mode} switchMode={switchMode} />;
 };
 
-const AccountChat = ({ historyKey, local, switchMode }) => {
+const AccountChat = ({ historyKey, mode, switchMode }) => {
+  const local = mode === 'device';
+  const cloud = mode === 'tutor';
+  const [search, setSearch] = useState(false);
   const device = useDeviceChat(local);
   const blocked = local && device.status !== 'ready';
   const [providerError, setProviderError] = useState(false);
@@ -135,7 +142,6 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
   const [lastFailedMessages, setLastFailedMessages] = useState(null);
   const [sidebarOpen, setSidebarOpen] = useState(() => window.innerWidth >= 768);
   const [attachedFile, setAttachedFile] = useState(null); // { name, content }
-  const guide = !attachedFile && studyGuide(messages, input);
   const [availableModels, setAvailableModels] = useState([]);
   const [selectedModel, setSelectedModel] = useState('');
   const [providers, setProviders] = useState([]);
@@ -160,7 +166,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
   }, []);
 
   useEffect(() => {
-    if (local) return;
+    if (local || cloud) return;
     axios
       .get('/api/ai-providers')
       .then((res) => {
@@ -175,7 +181,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
         setSelectedModel(selected ? String(selected.id) : '');
       })
       .catch(() => setProviderError(true));
-  }, [providerRefresh, local]);
+  }, [providerRefresh, local, cloud]);
 
   const changeSelection = async (value) => {
     const model = availableModels.find((item) => String(item.id) === value);
@@ -277,7 +283,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
     const slowTimer = setTimeout(() => setSlowNotice(true), 8000);
 
     try {
-      const data = local ? await device.ask(conversationMessages, controller.signal) : await sendGeneralChat({
+      const data = cloud ? await sendTutor(conversationMessages, controller.signal) : local ? await device.ask(conversationMessages, controller.signal) : await sendGeneralChat({
         systemPrompt: tutorPrompt(conversationMessages),
         messages: conversationMessages.map((m) => ({ role: m.role, content: m.content })),
         model: selectedModelInfo?.modelId,
@@ -289,18 +295,19 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
         throw Object.assign(new Error('Empty reply'), { code: 'EMPTY_REPLY' });
       }
 
-      const reply = checkExamReply(conversationMessages, data.reply);
+      const reply = data.reply;
       const meta =
         data.provider || data.model
           ? {
               provider: data.provider,
+              ...(cloud && { sources: data.sources, checked: data.checked, searchFailed: data.searchFailed }),
               model: data.model,
               executionSource: data.executionSource,
               fallbackUsed: Boolean(data.fallbackUsed),
             }
           : null;
 
-      if (local) {
+      if (local || cloud) {
         const updated = [...conversationMessages, { role: 'assistant', content: reply, meta }];
         setMessages(updated);
         saveConversationSnapshot(updated);
@@ -316,7 +323,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
         setLastFailedMessages(conversationMessages);
       }
     } finally {
-      if (!local) {
+      if (!local && !cloud) {
         setProviderRefresh((value) => value + 1);
         refreshAiStatus();
       }
@@ -331,26 +338,19 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
   const sendMessage = async (e) => {
     if (e) e.preventDefault();
     if (inFlightRef.current || loading) return;
-    if ((blocked && !guide) || (!input.trim() && !attachedFile)) return;
+    if (blocked || (!input.trim() && !attachedFile)) return;
 
     const composedContent = local ? prepareDeviceInput(input, attachedFile) : { content: attachedFile
       ? `${input.trim()}\n\n[Attached File: ${attachedFile.name}]\n\`\`\`\n${attachedFile.content.slice(0, 12000)}\n\`\`\``
       : input.trim() };
+    if (cloud && search) composedContent.query = input.trim().slice(0,120);
+    setSearch(false);
     const userMsg = { role: 'user', ...composedContent };
     const newMessages = [...messages, userMsg];
     setMessages(newMessages);
     setInput('');
     setAttachedFile(null);
 
-    if (guide) {
-      clearInterval(revealTimer.current);
-      const updated = [...newMessages, guide];
-      setErrorMsg('');
-      setLastFailedMessages(null);
-      setMessages(updated);
-      saveConversationSnapshot(updated);
-      return;
-    }
     await dispatchChatRequest(newMessages);
   };
 
@@ -445,12 +445,16 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
               <h1 className="text-sm font-bold text-white">AI Assistant</h1>
             </div>
 
-            <button type="button" className="device-switch" disabled={loading || savingSelection}
-              onClick={() => {
+            <select className="device-switch" aria-label="Assistant mode" value={mode} disabled={loading || savingSelection}
+              onChange={event => {
                 if ((input.trim() || attachedFile) && !window.confirm('Discard this draft and switch to a separate chat history?')) return;
-                switchMode();
-              }}>{local ? 'Use my provider' : 'Use on this device · No key'}</button>
-            {!local && <div className="thread-actions flex items-center gap-2">
+                switchMode(event.target.value);
+              }}>
+              <option value="tutor">Free cloud tutor</option>
+              <option value="device">On this device</option>
+              <option value="provider">My provider</option>
+            </select>
+            {!local && !cloud && <div className="thread-actions flex items-center gap-2">
               {(() => {
                 const isVerified = Boolean(
                   activeProviderInfo?.status === 'connected' &&
@@ -539,7 +543,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
               </button>
             </div>}
           </div>
-          {local ? (
+          {cloud ? <div className="device-info"><p>Llama 3.1 8B · Recent messages and attached text go to Cloudflare. Up to 10 requests daily, subject to shared availability.</p></div> : local ? (
             <div className="device-info">
               <div role="status">
                 <label>On this device{' '}
@@ -587,10 +591,10 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
                 >
                   {msg.excerpted && <p className="text-sm mb-2">Auralis used selected passages. Only these excerpts are saved with your question.</p>}
                   <MessageContent content={msg.content} />
-                  {msg.meta?.guide === 'appsc' && <div className="mt-3 flex flex-wrap gap-3 text-xs">
-                    <span>Study guide</span>
-                    <a className="underline" href={syllabus} target="_blank" rel="noreferrer">2023 syllabus · PDF mirror</a>
-                    <a className="underline" href={commission} target="_blank" rel="noreferrer">APPSC official site</a>
+                  {cloud && msg.meta && <div className="mt-3 text-xs space-y-1">
+                    <p>{msg.meta.checked ? 'AI reviewed against these sources · Check important details' : 'No independent sources checked'}{msg.meta.searchFailed ? ' · Search unavailable' : ''}</p>
+                    {msg.meta.sources?.map((s,i) => /^https:\/\/(en\.wikipedia\.org|compass\.rauias\.com)\//.test(s.url) &&
+                      <a key={s.url} className="block underline" href={s.url} target="_blank" rel="noreferrer">[{i+1}] {s.title}</a>)}
                   </div>}
                   {import.meta.env.DEV && msg.meta && (
                     <div className="mt-2 pt-1.5 border-t border-white/10 text-[10px] font-mono text-zinc-400">
@@ -604,7 +608,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
             {loading && (
               <div className="flex justify-start">
                 <div className="px-4 py-3 rounded-xl bg-zinc-950/80 border border-white/[0.08] flex items-center gap-3 text-xs text-zinc-300">
-                  {local && device.partial && !concernsAppsc(messages) ? <div className="whitespace-pre-wrap break-words min-w-0 text-sm">{device.partial}</div> : <Thinking>
+                  {local && device.partial ? <div className="whitespace-pre-wrap break-words min-w-0 text-sm">{device.partial}</div> : <Thinking>
                     {local ? 'Generating on your device...' : slowNotice
                       ? 'Still reasoning on cloud model (up to 90s)...'
                       : 'Generating response...'}
@@ -654,7 +658,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
           {/* Composer */}
           <StudySources onUse={text => { setInput(value => value + text); composerRef.current?.focus(); }} />
           <form onSubmit={sendMessage} className="thread-composer space-y-2">
-            {guide && <small>APPSC study guide · No model or download needed</small>}
+            {cloud && <label className="text-xs flex items-center gap-2"><input type="checkbox" checked={search} onChange={event => setSearch(event.target.checked)} />Search Wikipedia and check this answer · Sends the first 120 characters of your question</label>}
             {attachedFile && (
               <div className="inline-flex items-center space-x-2 px-2.5 py-1 rounded-md bg-violet-500/15 border border-violet-500/30 text-xs text-violet-200">
                 <Paperclip className="w-3 h-3" />
@@ -698,7 +702,7 @@ const AccountChat = ({ historyKey, local, switchMode }) => {
 
               <button
                 type="submit"
-                aria-label="Send message" disabled={(blocked && !guide) || loading || (!input.trim() && !attachedFile)}
+                aria-label="Send message" disabled={blocked || loading || (!input.trim() && !attachedFile)}
                 className="btn-primary py-2.5 px-4 disabled:opacity-40"
               >
                 <Send className="w-4 h-4" />
