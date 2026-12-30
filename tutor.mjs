@@ -4,6 +4,23 @@ const model = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const json = (data, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'no-store' } });
 const bytes = value => new TextEncoder().encode(value).length;
 
+async function verifySession(authorization) {
+  // Retry only the idempotent session lookup. Never retry billable inference.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetch('https://auralisai.onrender.com/api/auth/me', {
+        headers: { authorization, Accept: 'application/json' }, redirect: 'manual',
+        signal: AbortSignal.timeout(18000),
+      });
+      if (attempt || response.status < 500) return response;
+      await response.body?.cancel();
+    } catch (error) {
+      if (attempt) throw error;
+    }
+    await new Promise(resolve => setTimeout(resolve, 500));
+  }
+}
+
 // One global, serialized counter. No prompts, credentials or answers are persisted.
 export class ChatBudget {
   constructor(state) { this.state = state; }
@@ -55,16 +72,17 @@ export async function tutor(request, env) {
     bytes(JSON.stringify(turns)) > 6000) return json({ message: 'Please send a shorter question or excerpt.' }, 400);
   let stage = 'Session check';
   try {
-    const session = await fetch('https://auralisai.onrender.com/api/auth/me', {
-      headers: { authorization, Accept: 'application/json' }, redirect: 'manual', signal: AbortSignal.timeout(25000),
-    });
+    const session = await verifySession(authorization);
     if (!session.ok) return json({ message: 'Session service returned ' + session.status + '. Please retry.' }, session.status === 401 ? 401 : 503);
     stage = 'Session response';
     const user = (await session.json()).data?.user;
     if (!user?.id) return json({}, 401);
     stage = 'Daily allowance check';
     const budget = env.CHAT_BUDGET.get(env.CHAT_BUDGET.idFromName('daily'));
-    const permit = await budget.fetch('https://internal/reserve', { method: 'POST', body: JSON.stringify({ id: user.id, units: 900 }) });
+    // Round up the published per-token rates. Reserve for both bounded calls,
+    // including framing overhead, before contacting any search or AI service.
+    const units = 900;
+    const permit = await budget.fetch('https://internal/reserve', { method: 'POST', body: JSON.stringify({ id: user.id, units }) });
     if (!permit.ok) return json({ message: 'Free daily limit reached. Try on-device chat, your provider or return tomorrow (UTC).' }, 429);
     const current = turns.at(-1).content;
     const context = turns.filter(t => t.role === 'user').slice(-2).map(t => t.content).join(' ');

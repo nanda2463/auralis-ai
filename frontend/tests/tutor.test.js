@@ -14,14 +14,18 @@ test('no inference before identity and quota checks', async t => {
   const env = { CHAT_BUDGET:{idFromName:()=>1,get:()=>({fetch:async()=>new Response(null,{status:429})})} };
   assert.equal((await tutor(request('question'),env)).status,429);
 });
+test('a transient session failure retries once, then rejects an invalid session', async t => {
+  const network = t.mock.method(globalThis, 'fetch', async () => new Response(null, {status:401}));
+  network.mock.mockImplementationOnce(async () => { throw new Error('connection lost'); });
+  assert.equal((await tutor(request('question'), {})).status,401);
+  assert.equal(network.mock.callCount(),2);
+});
 test('quota counts each user and all users together', async () => {
   let value;
   const budget = new ChatBudget({ blockConcurrencyWhile:f=>f(), storage:{get:async()=>value,put:async(k,v)=>{value=v;}} });
   const call = id => budget.fetch(new Request('https://internal',{method:'POST',body:JSON.stringify({id,units:900})}));
-  for(let id=1;id<=1;id++) {
-    for(let i=0;i<10;i++) assert.equal((await call(id)).status,200);
-    assert.equal((await call(id)).status,429);
-  }
+  for(let i=0;i<10;i++) assert.equal((await call(1)).status,200);
+  assert.equal((await call(1)).status,429);
   assert.equal((await call(7)).status,429);
 });
 test('source review and citation filtering use only the selected public query', async t => {
