@@ -7,9 +7,9 @@ export function studyTask(messages) {
     const question = previous.content.split('\n').reverse().find(line => line.trim().endsWith('?'));
     if (question && /^(?:please |can you |could you )?(?:give me |show me |i need )?(?:a |one |another )?hint\b/i.test(text)) {
       return {
-        prompt: 'Write one short factual clue that helps a learner solve this exercise. Use a statement, not a question. Do not give the full answer.\nExercise: ' + question + '\nClue:',
+        prompt: 'Name one related concept to review before attempting this exercise. Output only a keyword or a short noun phrase, without explanation.\nExercise: ' + question + '\nKeyword:',
         prefix: '**Hint**\n\n',
-        limit: 65,
+        limit: 15,
         hint: true,
       };
     }
@@ -29,6 +29,18 @@ export function studyTask(messages) {
     prompt: 'Write just one specific practice question about the subject in this student request. No timetable, introduction or answer.\nRequest: ' + text + '\nQuestion:',
     limit: 85,
   };
+}
+
+export function formatExercise(task, output) {
+  const clean = output.trim().replace(/^[*#\s]*(?:(?:practice )?question(?: 1)?|keyword|hint|clue)\s*[:.][*\s]*/i, '');
+  if (task.hint) {
+    const cue = clean.split(/[\n.:?!,]/)[0].replaceAll('*', '').trim();
+    if (!cue || cue.split(/\s+/).length > 4 || /\b(is|are|was|does|to|the|what|how)\b/i.test(cue)) {
+      return task.prefix + 'Underline the key term in the question. What do you remember about it? Try a sketch before writing your answer.';
+    }
+    return task.prefix + 'Think about **' + cue + '**. How does that connect to the question?';
+  }
+  return task.prefix + (clean.includes('?') ? clean.slice(0, clean.indexOf('?') + 1) : clean);
 }
 
 // A transparent local scheduling tool for general UPSC revision requests.

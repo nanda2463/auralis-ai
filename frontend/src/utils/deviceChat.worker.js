@@ -3,7 +3,7 @@ import { localModels, modelBase } from './localModels.js';
 import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
 import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.mjs?url';
 import { deviceFailure, deviceReply, onlyAcknowledgement } from './deviceChat.js';
-import { revisionPlan, studyTask } from './revisionPlan.js';
+import { revisionPlan, studyTask, formatExercise } from './revisionPlan.js';
 
 env.allowLocalModels = false;
 // Use the versioned, same-origin runtime directly instead of creating a blob module.
@@ -76,12 +76,7 @@ self.onmessage = async ({ data }) => {
         const complete = async prompt => deviceReply(await generate([{ role: 'user', content: prompt }], {
           ...tokenizerOptions, max_new_tokens: task.limit, do_sample: false, repetition_penalty: 1.1,
         }));
-        let exercise = await complete(task.prompt);
-        if (task.hint && exercise.includes('?')) {
-          exercise = await complete(task.prompt + '\nStart with “Remember that” and state a useful fact.');
-        }
-        if (!task.hint && exercise.includes('?')) exercise = exercise.slice(0, exercise.indexOf('?') + 1);
-        self.postMessage({ type: 'reply', reply: task.prefix + exercise });
+        self.postMessage({ type: 'reply', reply: formatExercise(task, await complete(task.prompt)) });
         return;
       }
       const options = {

@@ -1,7 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { deviceMessages, onlyAcknowledgement } from '../src/utils/deviceChat.js';
-import { revisionPlan, studyTask } from '../src/utils/revisionPlan.js';
+import { revisionPlan, studyTask, formatExercise } from '../src/utils/revisionPlan.js';
+
+test('formatting removes duplicate labels and keeps answers out of hint text', () => {
+  assert.equal(formatExercise({ prefix: '' }, '**Practice Question:**  \nWhat is light? Why?'), 'What is light?');
+  const hint = { prefix: '', hint: true };
+  assert.match(formatExercise(hint, 'Keyword: Chlorophyll'), /Chlorophyll/);
+  assert.doesNotMatch(formatExercise(hint, 'The main role of chloroplasts is to capture sunlight.'), /capture sunlight/);
+});
 
 test('scheduler covers all minutes, separates the exercise and anchors hints to it', () => {
   const task = studyTask([user('Plan 45 minutes for geometry with one practice question')]);
