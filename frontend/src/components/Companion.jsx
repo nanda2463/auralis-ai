@@ -6,7 +6,10 @@ import { Link, useLocation } from 'react-router-dom';
 import { ArrowUp, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useNeural } from '../context/NeuralContext';
-import { sendGeneralChat } from '../utils/aiChatApi';
+import { accountKey, readChatMode } from '../utils/accountStorage';
+import { useDeviceChat } from '../utils/useDeviceChat';
+import { localModels } from '../utils/localModels';
+import { sendGeneralChat, sendTutor, formatAiChatError } from '../utils/aiChatApi';
 import './companion.css';
 
 const guidance = {
@@ -32,10 +35,14 @@ export default function Companion({ children }) {
   const { user } = useAuth();
   const { pathname } = useLocation();
   return <Orb key={JSON.stringify([pathname, user?.id ?? user?._id, !!user])}
-    signedIn={!!user} path={pathname}>{children}</Orb>;
+    user={user} signedIn={!!user} path={pathname}>{children}</Orb>;
 }
 
-function Orb({ children, signedIn, path }) {
+function Orb({ children, user, signedIn, path }) {
+  const [mode, setMode] = useState(null);
+  const local = mode === 'device';
+  const device = useDeviceChat(local);
+  const blocked = local && device.status !== 'ready';
   const { coreState } = useNeural();
   const trigger = useRef(null);
   const dialog = useRef(null);
@@ -82,6 +89,8 @@ function Orb({ children, signedIn, path }) {
 
   const close = () => {
     request.current?.abort();
+    if (local) device.stop();
+    setMode(null);
     request.current = null;
     setBusy(false);
     setMessages([]);
@@ -92,7 +101,7 @@ function Orb({ children, signedIn, path }) {
   const send = async event => {
     event.preventDefault();
     const text = draft.trim();
-    if (!text || request.current || !signedIn) return;
+    if (!text || request.current || !signedIn || !mode || blocked) return;
     const controller = new AbortController();
     request.current = controller;
     const next = [...messages, { role: 'user', content: text }];
@@ -101,16 +110,19 @@ function Orb({ children, signedIn, path }) {
     setDraft('');
     setBusy(true);
     try {
-      const data = await sendGeneralChat({ messages: next.slice(-9), signal: controller.signal });
+      const history = next.slice(-9);
+      const data = mode === 'tutor' ? await sendTutor(history, controller.signal, true)
+        : local ? await device.ask(history, controller.signal)
+        : await sendGeneralChat({ messages: history.map(({role, content}) => ({role, content})), signal: controller.signal,
+          systemPrompt: 'Answer directly and concisely. Give a useful next step when appropriate.' });
       if (controller.signal.aborted) return;
       if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('Empty reply');
-      setMessages([...next, { role: 'assistant', content: data.reply }].slice(-20));
+      setMessages([...next, { role: 'assistant', content: data.reply, sources: mode === 'tutor' ? data.sources : undefined }].slice(-20));
     } catch (err) {
       if (controller.signal.aborted) return;
       setMessages(messages);
       setDraft(text);
-      setError(err.response?.status === 429 ? 'Usage limit reached. Try again later.'
-        : 'I couldn’t get a reply. Check your connection and selected provider, then retry.');
+      setError(local ? 'The device model stopped. Reload it to retry.' : formatAiChatError(err));
     } finally {
       if (request.current === controller) {
         request.current = null;
@@ -127,6 +139,7 @@ function Orb({ children, signedIn, path }) {
       onPointerDown={e => { start.current = [e.clientX, e.clientY]; }}
       onClick={e => {
         if (e.detail && start.current && Math.hypot(e.clientX - start.current[0], e.clientY - start.current[1]) > 7) return;
+        if (signedIn) setMode(readChatMode(accountKey(user, 'conversations')));
         dialog.current.showModal();
       }}>
       {children || <Face state={state} />}
@@ -140,17 +153,26 @@ function Orb({ children, signedIn, path }) {
         </header>
         <div className="companion-messages" ref={transcript} role="log" aria-label="Quick conversation">
           <p>{guidance[path] || 'What can I help you work through?'}</p>
-          {messages.map((m, i) => <p key={i} data-role={m.role}>{m.content}</p>)}
-          {busy && <p><Thinking>Thinking…</Thinking></p>}
-          {error && <p role="alert">{error} <Link to="/ai-models">AI Model Manager</Link></p>}
+          {messages.map((m, i) => <p key={i} data-role={m.role}>{m.content}
+            {m.sources?.map(({ title, url }, index) => <span key={index} className="block text-xs">
+              <a href={url} target="_blank" rel="noopener noreferrer" className="underline">[{index + 1}] {title}</a>
+            </span>)}</p>)}
+          {busy && local && device.partial ? <p>{device.partial}</p> : busy && <p><Thinking>Thinking…</Thinking></p>}
+          {error && <p role="alert">{error} <Link onClick={() => dialog.current.close()} to={mode === "provider" ? "/ai-models" : "/chat"}>{mode === "provider" ? "AI Model Manager" : "AI Assistant"}</Link></p>}
         </div>
         {signedIn ? <>
+          {blocked && <div>
+            <p>{device.message || (device.status === "loading" && device.progress) || localModels[device.model].label}</p>
+            {device.status !== 'loading' && <button type="button" className="btn-secondary companion-load" onClick={() => device.load()}>
+              Load on device ({localModels[device.model].size} on first use)
+            </button>}
+          </div>}
           <form onSubmit={send}>
             <input aria-label="Quick question" placeholder="Ask a question…" value={draft}
               maxLength={2000} readOnly={busy} onChange={e => setDraft(e.target.value)} />
-            <button type="submit" aria-label="Send quick question" disabled={busy || !draft.trim()}><ArrowUp size={19} /></button>
+            <button type="submit" aria-label="Send quick question" disabled={blocked || busy || !draft.trim()}><ArrowUp size={19} /></button>
           </form>
-          <small>Uses your configured provider. Charges may apply. Closing clears this conversation from the screen.</small>
+          <small>{local ? 'On this device' : mode === 'provider' ? 'My provider · Charges may apply' : 'Free cloud tutor'} · <Link to="/chat" onClick={() => dialog.current.close()}>Change mode in AI Assistant</Link>. Closing clears this chat.</small>
         </> : <Link to={path === '/login' ? '/forgot-password' : '/login'}>{path === '/login' ? 'Reset password' : 'Sign in to ask a question'}</Link>}
       </div>
     </dialog>, document.body)}

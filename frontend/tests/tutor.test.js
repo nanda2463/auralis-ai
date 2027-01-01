@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { tutor, ChatBudget } from '../../tutor.mjs';
-const request = (text, query = '', auth = true) => {
-  const body = JSON.stringify({ messages: [{role:'user',content:text}], query });
+const request = (text, query = '', auth = true, quick = false) => {
+  const body = JSON.stringify({ messages: [{role:'user',content:text}], query, quick });
   return new Request('https://example.org/api/tutor', { method:'POST', body, headers: {
     origin:'https://example.org', 'content-type':'application/json', 'content-length':String(Buffer.byteLength(body)),
     ...(auth && { authorization:'Bearer unit-test' }),
@@ -49,4 +49,9 @@ test('source review and citation filtering use only the selected public query', 
   assert.equal(data.sources[0].title,'Ice');
   assert.equal(data.reply.trim(),'Ice floats [1]');
   assert.equal((await (await tutor(request('private question'),env)).json()).checked,false);
+  assert.equal(calls.at(-1).max_tokens, 520);
+  const quick = await tutor(request('quick question', '', true, true), env);
+  assert.equal(quick.status, 200);
+  assert.equal(calls.length, 4);
+  assert.equal(calls.at(-1).max_tokens, 220);
 });

@@ -2,7 +2,7 @@ import axios from 'axios';
 
 export const AI_CHAT_TIMEOUT_MS = 90000;
 
-export async function sendTutor(history, signal) {
+export async function sendTutor(history, signal, quick = false) {
   const messages = [];
   const encoder = new TextEncoder();
   for (const { role, content } of history.slice(-8).reverse()) {
@@ -16,11 +16,12 @@ export async function sendTutor(history, signal) {
   const response = await fetch('/api/tutor', {
     method: 'POST', headers, redirect: 'error', credentials: 'omit',
     signal: AbortSignal.any([signal, AbortSignal.timeout(AI_CHAT_TIMEOUT_MS)]),
-    body: JSON.stringify({ messages, query: history.at(-1)?.query }),
+    body: JSON.stringify({ messages, quick, query: history.at(-1)?.query }),
   });
   const data = await response.json().catch(() => ({}));
   if (!response.ok || !data.reply) {
-    const message = response.status === 401 ? 'Please sign in again.' :
+    const message = response.status === 429 ? 'Free tutor limit reached. Try later or change mode in AI Assistant.' :
+      response.status === 401 ? 'Please sign in again.' :
       response.status === 413 ? 'Send a shorter excerpt.' : data.message || 'Cloud tutor unavailable. Try another mode.';
     throw Object.assign(new Error(message), { response: { status: response.status, data: { message } } });
   }
@@ -30,6 +31,7 @@ export async function sendTutor(history, signal) {
 export function formatAiChatError(err, fallbackMsg = 'Unable to reach Auralis AI right now.') {
   if (!err) return fallbackMsg;
   if (err.code === 'ERR_CANCELED') return 'Request cancelled.';
+  if (err.name === 'TimeoutError') return 'The tutor took too long. Please retry.';
   if (err.code === 'ECONNABORTED' || String(err.message).toLowerCase().includes('timeout')) {
     return 'The AI model took too long to respond. Please retry or check AI Model Manager.';
   }

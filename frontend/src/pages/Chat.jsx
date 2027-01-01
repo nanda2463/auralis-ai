@@ -5,7 +5,7 @@ import { localModels } from '../utils/localModels';
 import { prepareDeviceInput } from '../utils/deviceChat';
 import { Thinking } from '../components/ui/MotionDetails';
 import { useAuth } from '../context/AuthContext';
-import { accountKey, readHistory } from '../utils/accountStorage';
+import { accountKey, readChatMode, readHistory } from '../utils/accountStorage';
 import { useState, useRef, useEffect } from 'react';
 import { motion } from 'framer-motion';
 import { useNavigate } from 'react-router-dom';
@@ -105,12 +105,7 @@ const Chat = () => {
 
 function ChatMode({ historyKey }) {
   const key = historyKey + ':mode';
-  const [mode, setMode] = useState(() => {
-    try {
-      const saved = localStorage.getItem(key);
-      return ['device', 'provider', 'tutor'].includes(saved) ? saved : 'tutor';
-    } catch { return 'tutor'; }
-  });
+  const [mode, setMode] = useState(() => readChatMode(historyKey));
   function switchMode(next) {
     try { localStorage.setItem(key, next); } catch { /* Session only. */ }
     setMode(next);

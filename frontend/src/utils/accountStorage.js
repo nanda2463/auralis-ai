@@ -12,3 +12,10 @@ export function readHistory(storage, key) {
     return [];
   }
 }
+
+export function readChatMode(historyKey) {
+  try {
+    const mode = localStorage.getItem(historyKey + ':mode');
+    return ['device', 'provider', 'tutor'].includes(mode) ? mode : 'tutor';
+  } catch { return 'tutor'; }
+}

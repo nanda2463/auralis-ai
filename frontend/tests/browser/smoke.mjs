@@ -190,6 +190,7 @@ try {
   record('Focus Mode start, pause, resume, and stop');
 
   await page.goto(base + '/chat');
+  await page.locator('select').filter({ has: page.locator('option[value="provider"]') }).selectOption('provider');
   await page.locator('select').filter({ has: page.locator('option[value="32"]') }).selectOption('32');
   await page.waitForFunction(() => [...document.querySelectorAll('select')].some(el => el.value === '32'));
   await page.reload();

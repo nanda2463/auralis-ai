@@ -151,3 +151,5 @@
     transition: filter 350ms ease;
   }
 }
+
+.companion-body button.companion-load { width: auto; height: auto; border-radius: .75rem; padding: .6rem .9rem; }
