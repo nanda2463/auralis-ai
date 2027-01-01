@@ -35,7 +35,7 @@ const ALL_ROUTES = [
   { path: '/study', label: 'Study Materials & AI', group: 'Workspace', icon: BookOpen },
   { path: '/planner', label: 'Study Planner', group: 'Workspace', icon: Calendar },
   { path: '/focus', label: 'Focus Mode', group: 'Productivity', icon: Headphones },
-  { path: '/mood', label: 'Facial Analysis & Wellness', group: 'Wellness', icon: HeartPulse },
+  { path: '/mood', label: 'Auralis Awareness', group: 'Wellness', icon: HeartPulse },
   { path: '/mood-analytics', label: 'Wellness Insights', group: 'Wellness', icon: BarChart3 },
   { path: '/journal', label: 'Journal', group: 'Wellness', icon: BookText },
   { path: '/sleep', label: 'Sleep Therapy', group: 'Wellness', icon: Moon },
@@ -94,7 +94,6 @@ const Navbar = () => {
     { path: '/chat', label: 'Assistant', icon: MessageSquare },
     { path: '/study', label: 'Study', icon: BookOpen },
     { path: '/focus', label: 'Focus', icon: Headphones },
-    { path: '/mood', label: 'Vision & Wellness', icon: HeartPulse },
     { path: '/ai-models', label: 'Models', icon: Sliders },
   ];
 

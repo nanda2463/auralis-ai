@@ -4,7 +4,7 @@ import * as THREE from 'three';
 const ORBIT_NODES = [
   { id: 'chat', label: 'AI Assistant', path: '/chat', color: 0x38bdf8, radius: 2.35, speed: 0.22, phase: 0.0, yAmp: 0.32 },
   { id: 'study', label: 'Study Studio', path: '/study', color: 0x818cf8, radius: 2.65, speed: -0.18, phase: 1.1, yAmp: 0.42 },
-  { id: 'mood', label: 'Vision Lab', path: '/mood', color: 0x34d399, radius: 2.45, speed: 0.16, phase: 2.2, yAmp: 0.36 },
+  { id: 'mood', label: 'Auralis Awareness', path: '/mood', color: 0x34d399, radius: 2.45, speed: 0.16, phase: 2.2, yAmp: 0.36 },
   { id: 'focus', label: 'Focus Space', path: '/focus', color: 0xfbbf24, radius: 2.8, speed: -0.15, phase: 3.3, yAmp: 0.28 },
   { id: 'journal', label: 'Inner Space', path: '/journal', color: 0xf472b6, radius: 2.25, speed: 0.20, phase: 4.4, yAmp: 0.38 },
   { id: 'models', label: 'AI Control', path: '/ai-models', color: 0x22d3ee, radius: 2.95, speed: 0.13, phase: 5.5, yAmp: 0.25 },

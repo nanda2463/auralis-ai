@@ -1,3 +1,4 @@
+import AwarenessCheckIn from '../components/AwarenessCheckIn';
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
@@ -213,6 +214,8 @@ const FocusMode = () => {
           title="Concentration & Ambient Soundstage"
           subtitle="Structured Pomodoro, Deep Work, and custom timers paired with optional synthesized ambient audio."
         />
+
+        <AwarenessCheckIn focus />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Immersive Timer & Soundstage */}

@@ -1,3 +1,4 @@
+import AwarenessCheckIn from '../components/AwarenessCheckIn';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
@@ -767,13 +768,13 @@ const MoodTracking = () => {
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-4 border-b border-white/[0.08]">
           <div>
             <div className="text-[11px] font-mono uppercase tracking-widest text-cyan-400">
-              CV Laboratory • MediaPipe 478 + OpenCV Temporal
+              Wellness
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold text-white tracking-tight mt-0.5">
-              Facial Movement & Emotional Wellness
+              Auralis Awareness
             </h1>
             <p className="text-xs sm:text-sm text-slate-400 mt-1 max-w-2xl">
-              Consecutive-frame Action Unit tracking and reflective journaling, interpreted cautiously without clinical diagnosis.
+              Check in manually or explore the optional tools below. Facial movements cannot tell you how you feel.
             </p>
           </div>
 
@@ -787,7 +788,7 @@ const MoodTracking = () => {
           </button>
         </div>
 
-        {/* Sharp Architectural Underline Mode Switcher */}
+        <AwarenessCheckIn standalone onSaved={() => { fetchEntries(); fetchTrends(); }} />
         <div className="flex items-center space-x-6 border-b border-white/[0.08]">
           <button
             type="button"
@@ -799,7 +800,7 @@ const MoodTracking = () => {
             }`}
           >
             <Camera className="w-3.5 h-3.5 text-cyan-400" />
-            <span>CV Facial Laboratory</span>
+            <span>Optional camera</span>
           </button>
 
           <button

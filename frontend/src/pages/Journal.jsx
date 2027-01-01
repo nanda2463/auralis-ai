@@ -1,3 +1,4 @@
+import AwarenessCheckIn from '../components/AwarenessCheckIn';
 import { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import axios from 'axios';
@@ -250,6 +251,8 @@ const Journal = () => {
           title="Reflective Journal & Wellness"
           subtitle="A calm space for free-form writing, non-diagnostic AI emotional themes, and guided breathing."
         />
+
+        <AwarenessCheckIn onSaved={fetchData} />
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           {/* Left 8 Cols: AI Journal Composer & Insights */}

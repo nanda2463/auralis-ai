@@ -267,7 +267,7 @@ const EnvironmentStudio = () => {
                   <span>Context-Aware Module Environments</span>
                 </h3>
                 <p className="text-xs text-slate-400">
-                  Optionally switch atmosphere automatically as you move between Dashboard, Study, Focus, Vision Lab, and Inner Space.
+                  Optionally switch atmosphere automatically as you move between Dashboard, Study, Focus, Auralis Awareness, and Inner Space.
                 </p>
               </div>
               <label className="flex items-center space-x-2 text-xs cursor-pointer">
@@ -285,7 +285,7 @@ const EnvironmentStudio = () => {
                 { key: 'dashboard', label: 'Neural Home' },
                 { key: 'study', label: 'Study Studio' },
                 { key: 'focus', label: 'Focus Mode' },
-                { key: 'vision', label: 'Vision Lab' },
+                { key: 'vision', label: 'Auralis Awareness' },
                 { key: 'journal', label: 'Inner Space' },
               ].map((ctx) => (
                 <div key={ctx.key} className="p-3 rounded-xl bg-slate-950/60 border border-white/10 space-y-1.5">
