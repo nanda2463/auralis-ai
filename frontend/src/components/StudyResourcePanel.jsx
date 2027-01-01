@@ -5,6 +5,7 @@ import { UploadCloud, FileText, Trash2, CheckSquare } from 'lucide-react';
 
 const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
   const [resources, setResources] = useState([]);
+  const [progress, setProgress] = useState(0);
   const [uploading, setUploading] = useState(false);
   const [dragActive, setDragActive] = useState(false);
   const [error, setError] = useState('');
@@ -27,7 +28,9 @@ const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
   }, [fetchResources]);
 
   const uploadFile = async (file) => {
-    if (!file) return;
+    if (!file || uploading) return;
+    if (file.size > 50 * 1024 * 1024) return setError('Choose a document up to 50 MB.');
+    setProgress(0);
     const form = new FormData();
     form.append('file', file);
     setUploading(true);
@@ -35,11 +38,15 @@ const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
 
     try {
       await axios.post('/api/study/resources/upload', form, {
-        headers: { 'Content-Type': 'multipart/form-data' },
+        timeout: 300000,
+        onUploadProgress: ({ loaded, total }) => {
+          if (total) setProgress(Math.floor(100 * loaded / total));
+        },
       });
       await fetchResources();
     } catch (err) {
-      setError(err.response?.data?.message || 'Upload failed');
+      setError(err.response?.status === 413 ? 'Upload too large. Try a smaller file.'
+        : err.response?.data?.message || 'Upload failed. Check your connection and retry.');
     }
     setUploading(false);
   };
@@ -116,9 +123,9 @@ const StudyResourcePanel = ({ selectedIds, onSelectionChange }) => {
       >
         <UploadCloud className="w-5 h-5 text-cyan-300 mb-1.5" />
         <span className="text-xs font-semibold text-white">
-          {uploading ? 'Uploading & Indexing...' : 'Click or drop file here'}
+          {uploading ? (progress === 100 ? 'Indexing...' : 'Uploading ' + progress + '%') : 'Click or drop file here'}
         </span>
-        <span className="text-[11px] text-slate-400 mt-0.5">Max 20 MB</span>
+        <span className="text-[11px] text-slate-400 mt-0.5">Max 50 MB / 2 million extracted characters</span>
         <input
           type="file"
           accept=".pdf,.txt,.docx,.ppt,.pptx"

@@ -8,7 +8,7 @@ import StudySession from '../models/StudySession.js';
 import { protect } from '../middleware/auth.js';
 import { randomUUID } from 'node:crypto';
 import { readDocument } from '../services/documentReader.js';
-import { resolveFileType } from '../services/fileExtractService.js';
+import { MAX_DOCUMENT_BYTES, resolveFileType } from '../services/fileExtractService.js';
 import {
   askFromResources,
   generateNotesFromResources,
@@ -33,7 +33,7 @@ const storage = multer.diskStorage({
 
 const upload = multer({
   storage,
-  limits: { files: 1, fields: 4, fieldSize: 1024, fileSize: 20 * 1024 * 1024 },
+  limits: { files: 1, fields: 4, fieldSize: 1024, fileSize: MAX_DOCUMENT_BYTES + 1 },
   fileFilter: (_req, file, cb) => {
     const type = resolveFileType(file.originalname, file.mimetype);
     cb(null, Boolean(type) && file.originalname.length <= 255);
@@ -72,6 +72,7 @@ router.post('/upload', protect, upload.single('file'), async (req, res) => {
       return res.status(400).json({ success: false, message: 'Choose a PDF, TXT, DOCX, PPT or PPTX with a matching file type.' });
     }
 
+    if (req.file.size > MAX_DOCUMENT_BYTES) return res.status(413).json({ success: false, message: "File exceeds 50 MB." });
     const fileType = resolveFileType(req.file.originalname, req.file.mimetype);
     if (!fileType) {
       return res.status(400).json({ success: false, message: 'Unsupported file type.' });

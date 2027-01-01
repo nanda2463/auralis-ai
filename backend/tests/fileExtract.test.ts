@@ -20,7 +20,7 @@ function officeFixture(part: string, contentType: string, files: Record<string, 
   return zipSync(Object.fromEntries(Object.entries(entries).map(([name, xml]) => [name, strToU8(xml)])));
 }
 
-function pdfFixture() {
+function pdfFixture(padding = 0) {
   const stream = 'BT /F1 12 Tf 20 120 Td (Study PDF text) Tj ET';
   const objects = [
     '<< /Type /Catalog /Pages 2 0 R >>',
@@ -29,7 +29,7 @@ function pdfFixture() {
     '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>',
     `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
   ];
-  let pdf = '%PDF-1.4\n';
+  let pdf = '%PDF-1.4\n' + ' '.repeat(padding);
   const offsets = objects.map((object, index) => {
     const offset = pdf.length.toString().padStart(10, '0');
     pdf += `${index + 1} 0 obj\n${object}\nendobj\n`;
@@ -79,7 +79,7 @@ test('Study uploads reject unsupported, mislabeled, empty, oversized and broken 
   const path = join(dir, 'notes.pdf');
   await writeFile(path, '');
   await assert.rejects(extractTextFromFile(path, 'pdf'), /size/);
-  await truncate(path, 21 * 1024 * 1024);
+  await truncate(path, 50 * 1024 * 1024 + 1);
   await assert.rejects(extractTextFromFile(path, 'pdf'), /size/);
   await writeFile(path, 'plain text');
   await assert.rejects(extractTextFromFile(path, 'pdf'), /signature/);
@@ -92,4 +92,15 @@ test('Background uploads derive extensions from matching image headers', () => {
   assert.equal(backgroundExtension(png, 'image/png'), '.png');
   assert.equal(backgroundExtension(png, 'image/jpeg'), null);
   assert.equal(backgroundExtension(Buffer.from('plain text'), 'image/png'), null);
+});
+
+test('Study Studio reads a 50 MiB PDF through the isolated parser', async t => {
+  const dir = await mkdtemp(join(tmpdir(), 'study-large-'));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const path = join(dir, 'large.pdf');
+  // startxref grows from three digits to eight.
+  const pdf = pdfFixture(50 * 1024 * 1024 - pdfFixture().length - 5);
+  assert.equal(pdf.length, 50 * 1024 * 1024);
+  await writeFile(path, pdf);
+  assert.match(await readDocument(path, 'pdf'), /Study PDF text/);
 });

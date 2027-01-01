@@ -136,3 +136,18 @@
   .landing-nav .landing-nav-actions { gap: .35rem; }
   .landing-nav .landing-nav-cta { padding-inline: .45rem; font-size: .8rem; }
 }
+
+/* Tint the rendered pearl, its reduced-motion fallback and the compact face together. */
+:root[data-palette="sage"] { --orb-tint: hue-rotate(105deg) saturate(1.45); }
+:root[data-palette="lavender"] { --orb-tint: hue-rotate(225deg) saturate(1.6); }
+:root[data-palette="rose"] { --orb-tint: hue-rotate(-55deg) saturate(1.45); }
+:root[data-palette="midnight"] { --orb-tint: hue-rotate(175deg) saturate(1.85); }
+:root[data-palette="dark"] { --orb-tint: hue-rotate(205deg) saturate(1.65); }
+.companion-hero [data-pearl-motion], .companion-face {
+  filter: var(--orb-tint, none);
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-motion="full"] :is(.companion-hero [data-pearl-motion], .companion-face) {
+    transition: filter 350ms ease;
+  }
+}
