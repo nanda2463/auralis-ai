@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { deviceMessages, deviceFailures } from './deviceChat';
 import { localModels } from './localModels';
 import { savedFiles } from './modelCache';
+import { creatorAnswer } from './identity.js';
 
 export function useDeviceChat(enabled) {
   const worker = useRef(null);
@@ -99,6 +100,8 @@ export function useDeviceChat(enabled) {
   }
 
   function ask(messages, signal) {
+    const answer = creatorAnswer(messages);
+    if (answer) return Promise.resolve(answer);
     const turns = deviceMessages(messages);
     if (status !== 'ready' || !worker.current || pending.current) throw new Error('Load the on-device model first.');
     const abort = () => stop();

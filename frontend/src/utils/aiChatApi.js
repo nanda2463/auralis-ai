@@ -1,8 +1,11 @@
 import axios from 'axios';
+import { creatorAnswer, identity } from './identity.js';
 
 export const AI_CHAT_TIMEOUT_MS = 90000;
 
 export async function sendTutor(history, signal, quick = false) {
+  const answer = creatorAnswer(history);
+  if (answer) return answer;
   const messages = [];
   const encoder = new TextEncoder();
   for (const { role, content } of history.slice(-8).reverse()) {
@@ -50,11 +53,13 @@ export function formatAiChatError(err, fallbackMsg = 'Unable to reach Auralis AI
  * General AI Assistant -> POST /api/ai/chat
  */
 export async function sendGeneralChat({ messages, model, providerId, signal, systemPrompt }) {
+  const answer = creatorAnswer(messages);
+  if (answer) return answer;
   const res = await axios.post(
     '/api/ai/chat',
     {
       messages,
-      systemPrompt,
+      systemPrompt: identity + ' ' + (systemPrompt || ''),
       model: model || undefined,
       providerId: providerId || undefined,
     },
