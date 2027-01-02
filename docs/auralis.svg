@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1080 288" role="img" aria-labelledby="name desc">
+  <title id="name">Auralis AI</title>
+  <desc id="desc">A warm ivory companion with a charcoal face and brass orbital rings.</desc>
+  <defs>
+    <radialGradient id="paper" cx=".78" cy=".5" r=".62">
+      <stop stop-color="#fffefa"/><stop offset="1" stop-color="#f5f1e8"/>
+    </radialGradient>
+    <radialGradient id="shell" cx=".33" cy=".2" r=".85">
+      <stop stop-color="white"/><stop offset=".54" stop-color="#fff9e8"/><stop offset=".84" stop-color="#d2c4ab"/><stop offset=".96" stop-color="#a89c89"/><stop offset="1" stop-color="#f7eedb"/>
+    </radialGradient>
+    <linearGradient id="face" x2=".2" y2="1">
+      <stop stop-color="#555963"/><stop offset=".6" stop-color="#23262e"/><stop offset="1" stop-color="#10131a"/>
+    </linearGradient>
+    <radialGradient id="shadow"><stop stop-color="#463623" stop-opacity=".24"/><stop offset="1" stop-color="#463623" stop-opacity="0"/></radialGradient>
+  </defs>
+  <rect width="1080" height="288" rx="24" fill="url(#paper)"/>
+  <g transform="translate(824 139)">
+    <g fill="none" stroke="#dfd7c6">
+      <circle r="125"/><circle r="161"/><circle r="203"/><circle r="252"/>
+      <path d="M-292 0H256M0-139V149" stroke-dasharray="2 7"/>
+    </g>
+    <ellipse cy="108" rx="112" ry="13" fill="url(#shadow)"/>
+    <g transform="rotate(-19)" fill="none" stroke="#b28c53">
+      <ellipse rx="189" ry="54" stroke-width="2"/>
+      <ellipse rx="204" ry="63" stroke-dasharray="2 6"/>
+      <circle cx="189" r="6" fill="#ac8044"/>
+    </g>
+    <circle r="91" fill="url(#shell)" stroke="#c5b59b"/>
+    <rect x="-73" y="-44" width="139" height="86" rx="42" fill="url(#face)" stroke="#cfb685" stroke-width="3"/>
+    <path d="M-31-12v22M20-12v22" stroke="#ffe3a4" stroke-width="12" stroke-linecap="round"/>
+    <path d="M-189 0A189 54 0 0 0 189 0" transform="rotate(-19)" fill="none" stroke="#be9559" stroke-width="2"/>
+    <circle cx="-125" r="5" fill="#30343b"/><circle cx="98" cy="78" r="4" fill="#b38d55"/>
+  </g>
+  <g fill="#30343b" font-family="Arial, sans-serif">
+    <text x="62" y="73" font-size="16" letter-spacing="4" font-weight="bold">STUDENT WORKSPACE</text>
+    <text x="56" y="168" font-family="Georgia, serif" font-size="96" letter-spacing="-4">Auralis AI</text>
+    <text x="62" y="222" font-size="26">Study your notes. Find your focus.</text>
+  </g>
+</svg>

@@ -1,210 +1,170 @@
+[![Auralis AI — Study your notes. Find your focus.](docs/auralis.svg)](https://auralis-ai.cb6824.workers.dev/)
+
+<div align="center">
+
+**[Open Auralis](https://auralis-ai.cb6824.workers.dev/)　·　[Create an account](https://auralis-ai.cb6824.workers.dev/signup)　·　[Sign in](https://auralis-ai.cb6824.workers.dev/login)**
+
+[Try a study session](#try-a-study-session)　·　[Choose your AI](#choose-your-ai)　·　[Explore](#explore)　·　[Run locally](#run-locally)　·　[Under the hood](#under-the-hood)
+
+</div>
+
 # Auralis AI
 
-[Route inventory, data boundaries, testing and release guide](docs/operations.md) · [Launch preparation](docs/launch.md)
+Bring a chapter, a question, or a deadline. Auralis helps you turn notes into practice questions, set aside time to answer them, and decide what to review tomorrow.
 
-**An intelligent AI-powered student companion uniting a Three-Panel Study Studio, multi-model AI routing, deep-work focus tools, and calm wellness reflection in one unified workspace.**
+## Try a study session
 
-[![Frontend: React + Vite](https://img.shields.io/badge/Frontend-React%2018%20%2B%20Vite-0ea5e9?style=flat-square)](#technology-stack)
-[![Backend: Node.js + Express + TypeScript](https://img.shields.io/badge/Backend-Express%20%2B%20TypeScript-2563eb?style=flat-square)](#technology-stack)
-[![Database: MySQL / TiDB Cloud](https://img.shields.io/badge/Database-Sequelize%20%2B%20MySQL%20%2F%20TiDB-0f172a?style=flat-square)](#deployment-architecture)
-[![AI: NVIDIA NIM + Local Ollama](https://img.shields.io/badge/AI-NVIDIA%20NIM%20%2B%20Ollama-22d3ee?style=flat-square)](#ai-provider-architecture--model-routing)
+**Pick a starting point.** The cards below expand right here on GitHub. Workspace links open the live app and require sign-in.
 
----
+<details open>
+<summary><strong>I have a chapter to revise and 25 minutes.</strong></summary>
 
-## Introduction
+1. **Minutes 0–5** · Open [Study Studio](https://auralis-ai.cb6824.workers.dev/study). Upload your notes and select the file. Ask for three questions about the section you find hardest.
+2. **Minutes 5–20** · Start a 15-minute custom timer in [Focus Mode](https://auralis-ai.cb6824.workers.dev/focus). Close your notes and write an answer to each question from memory.
+3. **Minutes 20–25** · Check your answers against the original chapter. Add the question you missed to [Study Planner](https://auralis-ai.cb6824.workers.dev/planner) for tomorrow.
 
-Auralis AI (`nanda2463/auralis-ai`) is a full-stack cognitive workspace built for students and deep-work learners. Instead of splitting academic study tools, AI chat, focus timers, and emotional reflection across disconnected apps, Auralis brings them together behind authenticated user accounts with per-user encrypted AI provider credentials (BYOK) and optional local-model support.
+**Copy into Ask Notes**
 
-> **Status Note:** Auralis AI is under active development. Users supply their own AI provider credentials (such as an NVIDIA NIM API key) or run a compatible local runtime (Ollama / LM Studio). Models are not bundled inside the repository.
+```text
+Ask me three questions about the central idea in my selected notes.
+Start with recall, then ask me to apply the idea, then test a common
+misconception. Leave out the answers until I have tried.
+```
 
----
+</details>
 
-## Key Features
+<details>
+<summary><strong>I’m stuck on a concept. I don’t have a file.</strong></summary>
 
-| Area | Implemented Capabilities |
-| :--- | :--- |
-| **Three-Panel Study Studio** | Upload PDF, DOCX, PPTX, and text study materials (`pdf-parse`, `mammoth`, `officeparser`), run document-grounded Q&A, solve academic doubts (`/study`), and manage study plans (`/planner`). |
-| **Multi-Model AI & BYOK Routing** | Configure **NVIDIA NIM** cloud endpoints with user-owned API keys encrypted at rest (`AES-256-GCM`), test live connectivity, discover available models, and route tasks independently via `/ai-models`. |
-| **Local AI Support** | Connect **Ollama** (`http://127.0.0.1:11434`) or **LM Studio** (`http://127.0.0.1:1234`) for local development, or via Browser-Direct / secure tunnel setups. |
-| **Focus Mode & Living Environments** | Deep-work timers (`/focus`), ambient soundscapes and environment customization (`/environments`), sleep wind-down mode (`/sleep`), and achievement milestones (`/achievements`). |
-| **Mood & Wellness Reflection** | Private reflective journaling (`/journal`), voice mood tracking (`/voice`), mood check-ins (`/mood`), and analytics (`/analytics`, `/mood-analytics`). |
-| **Temporal Computer Vision** | Client-side facial landmark and temporal ring-buffer analysis using `@mediapipe/tasks-vision`, `@vladmandic/face-api`, and `frontend/src/vision/` (`mediaPipeTracker.js`, `temporalRingBuffer.js`), with optional Python CV engine utilities in `backend/cv_engine/`. |
-| **3D Intelligence Core** | Interactive WebGL/Three.js AI core (`NeuralManifold3D.jsx`) with state-synchronized lighting and reduced-motion accessibility support. |
-| **Authentication & Security** | JWT authentication, email OTP verification & password reset (Gmail API, SMTP, or Resend), `bcryptjs` password hashing, `helmet`, rate limiting, and strict SSRF URL validation. |
+Open [AI Assistant](https://auralis-ai.cb6824.workers.dev/chat) or click the companion orb in your workspace. Replace “recursion” with your topic and try this prompt.
 
----
+```text
+Explain recursion using one small example. Show me where it stops.
+Then change one line and ask me to predict what happens. Wait for my answer.
+```
 
-## Screenshots
+For a source check, enable search in the free tutor and use a short public topic. Open the cited page yourself before relying on a date, rule, or exam requirement.
 
-> Screenshots are not yet checked into the repository. Add verified captures under `docs/screenshots/` when available:
-> - **Dashboard & 3D AI Core** — *Placeholder: add desktop/mobile dashboard capture*
-> - **Three-Panel Study Studio** — *Placeholder: add document Q&A & study workspace capture*
-> - **AI Model Manager** — *Placeholder: add NVIDIA NIM & Local AI configuration capture*
+</details>
 
----
+<details>
+<summary><strong>I’m distracted and want a gentler start.</strong></summary>
 
-## Architecture Overview
+Open [Inner Space](https://auralis-ai.cb6824.workers.dev/journal) and use **Auralis Awareness → Check in manually**. Pick how you feel, then save only if you want a history entry. The camera is optional.
+
+Choose an [environment](https://auralis-ai.cb6824.workers.dev/environments), open [Focus Mode](https://auralis-ai.cb6824.workers.dev/focus), and give yourself one small goal. Try reading a single page and writing its main idea in your own words.
+
+</details>
+
+### Test yourself before you open the app
+
+You reread a definition until it looks familiar. Which next step best tests whether you can recall it?
+
+<details>
+<summary>A · Highlight the most important phrase</summary>
+
+Highlighting shows what you noticed while the answer was visible. Cover the phrase and see whether you can reconstruct it.
+
+</details>
+<details>
+<summary>B · Close the book and explain it in your own words</summary>
+
+**That’s the recall test.** Now reopen the book and look for one detail you missed. Turn that detail into tomorrow’s question.
+
+</details>
+<details>
+<summary>C · Read the definition one more time</summary>
+
+Rereading can clarify a confusing sentence. To test recall, put the book away first and try to explain the idea without looking.
+
+</details>
+
+## Choose your AI
+
+Choose a mode in [AI Assistant](https://auralis-ai.cb6824.workers.dev/chat). **Ask Auralis**, the orb across the workspace, reads that choice when you open it. Dedicated tools such as document analysis have their own processing paths.
+
+| Mode | Best for | What to expect |
+| --- | --- | --- |
+| **Free cloud tutor** | Getting started without an API key | Llama 3.3 runs through Cloudflare Workers AI. Shared and per-user limits apply. |
+| **On this device** | Keeping chat inference in your browser | Choose Qwen3 or SmolLM2. The first download is about 650 MB or 385 MB respectively. Browser storage and available memory matter. |
+| **My provider** | Using your preferred model | Add your own key in [AI Model Manager](https://auralis-ai.cb6824.workers.dev/ai-models), verify it, and choose a model. Provider charges may apply. |
+
+<details>
+<summary><strong>Where does my question go?</strong></summary>
 
 ```mermaid
 flowchart LR
-    User["Student Browser (React 18 + Vite)"]
-    Worker["Cloudflare Workers (Static Assets SPA)"]
-    API["Render Web Service (Express + TypeScript ESM)"]
-    DB[("TiDB Cloud / MySQL (Sequelize 6)")]
-    NVIDIA["NVIDIA NIM Cloud API (integrate.api.nvidia.com/v1)"]
-    LocalAI["Local AI (Ollama / LM Studio)"]
-    Email["Email OTP (Gmail API / SMTP / Resend)"]
-
-    User -->|"HTTPS Static Assets"| Worker
-    User -->|"HTTPS + JWT (/api/*)"| API
-    User -.->|"Browser-Direct (Local Dev / CORS)"| LocalAI
-    API -->|"TLS / Port 4000"| DB
-    API -->|"Decrypted User BYOK Key"| NVIDIA
-    API -.->|"Local Dev Only"| LocalAI
-    API -->|"OTP Verification"| Email
+  A["Chat or orb"] --> B{"Selected mode"}
+  B -->|Device| C["Browser worker"]
+  B -->|Free tutor| D["Cloudflare Worker"]
+  D -->|Check session| E["Render API"]
+  D -->|Check allowance| F["Daily budget"]
+  D -->|Generate| G["Workers AI"]
+  D -->|Optional public query| H["Wikipedia"]
+  B -->|My provider| E
+  E -->|Account credentials| I["Selected provider"]
 ```
 
----
+- The orb clears its visible conversation when closed. Main chat history is separated by account and mode in browser storage.
+- Cloud search can send the public query to Wikipedia. Source review compares the response with available excerpts and can still miss errors.
+- Device mode applies to chat inference. Uploading a file to Study Studio still sends it to the backend.
+- Never paste an API key into a prompt. Enter it in AI Model Manager.
 
-## Technology Stack
+</details>
 
-### Frontend (`frontend/`)
-- **Core:** React 18, Vite 5, React Router DOM 6, Axios
-- **Styling & Animation:** Tailwind CSS 3, Framer Motion, Lucide React
-- **3D & Charts:** Three.js (`NeuralManifold3D`), Recharts
-- **Client-Side Vision:** `@mediapipe/tasks-vision`, `@vladmandic/face-api`
+## Explore
 
-### Backend (`backend/`)
-- **Runtime & Framework:** Node.js, Express 4, TypeScript ESM (`tsx` in dev, `tsc` for production)
-- **Database & ORM:** Sequelize 6, `mysql2` (MySQL 8 / TiDB Cloud Serverless)
-- **Security:** `helmet`, `express-rate-limit`, `jsonwebtoken`, `bcryptjs`, `cors`, AES-256-GCM credential encryption, SSRF IP/DNS validation
-- **Document Extraction:** `multer`, `pdf-parse`, `mammoth`, `officeparser`
-- **Email Delivery:** `googleapis` (Gmail API over HTTPS), `nodemailer` (SMTP), `resend`
+| I want to… | Open |
+| --- | --- |
+| See my day | [Dashboard](https://auralis-ai.cb6824.workers.dev/dashboard) · [Study Planner](https://auralis-ai.cb6824.workers.dev/planner) |
+| Learn something | [Study Studio](https://auralis-ai.cb6824.workers.dev/study) · [AI Assistant](https://auralis-ai.cb6824.workers.dev/chat) |
+| Start a session | [Focus Mode](https://auralis-ai.cb6824.workers.dev/focus) · [Environments](https://auralis-ai.cb6824.workers.dev/environments) |
+| Reflect or wind down | [Inner Space](https://auralis-ai.cb6824.workers.dev/journal) · [Auralis Awareness](https://auralis-ai.cb6824.workers.dev/mood) · [Sleep](https://auralis-ai.cb6824.workers.dev/sleep) |
+| Check progress | [Analytics](https://auralis-ai.cb6824.workers.dev/analytics) · [Achievements](https://auralis-ai.cb6824.workers.dev/achievements) · [Wellness insights](https://auralis-ai.cb6824.workers.dev/mood-analytics) |
+| Personalize the workspace | [Profile](https://auralis-ai.cb6824.workers.dev/profile) · [AI Model Manager](https://auralis-ai.cb6824.workers.dev/ai-models) |
 
----
+<details>
+<summary><strong>Preview the six themes</strong></summary>
 
-## AI Provider Architecture & Model Routing
+The companion orb changes color with the palette. Open the theme picker in the app to switch.
 
-Auralis AI separates **Cloud AI** from **Local AI** and routes all AI features (`chat`, `study`, `study-chat`, `study-plans`, `reflections`, `mood`) through `backend/services/aiProviderService.js`:
+![Six paired page and accent color swatches](docs/themes.svg)
 
-1. **NVIDIA NIM (Cloud BYOK):**
-   - Users add their own NVIDIA API key in **AI Model Manager** (`/ai-models`).
-   - Keys are encrypted with `AES-256-GCM` using `AI_CREDENTIAL_SECRET` on the backend. Model discovery uses `/v1/models`, and a successful chat completion verifies the selected model.
-   - Each user supplies a provider API key in AI Model Manager. The backend encrypts it, validates the selected model with a chat completion, and uses the saved key for that user’s requests.
-2. **Local AI (Ollama / LM Studio):**
-   - Preserved separately for local development (`http://127.0.0.1:11434` / `http://127.0.0.1:1234`).
-   - Deployed cloud backends (e.g. Render) never route to `localhost` or private LAN IPs; Browser-Direct mode or a public HTTPS tunnel is required for remote access.
-3. **No Silent Fallback:**
-   - Requests use the user's configured provider and selected model and return the actual provider/model metadata without silently substituting an unconfigured provider.
+| Theme | Page | Accent |
+| --- | --- | --- |
+| Warm Ivory + Charcoal | `#F5F1E8` | `#30343B` |
+| Sage + Cream | `#F1F3E8` | `#355B49` |
+| Lavender + Slate | `#F3F0FA` | `#514777` |
+| Rose + Sand | `#F8EFE8` | `#803F51` |
+| Midnight Blue | `#0C182C` | `#A5CDFF` |
+| Obsidian Dark | `#070b1b` | `#6853D1` |
 
----
+</details>
 
-## Project Folder Structure
+## Run locally
 
-```text
-auralis/
-├── backend/
-│   ├── cv_engine/             # Python temporal CV analyzer (temporal_analyzer.py)
-│   ├── middleware/            # Auth protection, rate limiters, CORS & sanitization
-│   ├── models/                # Sequelize/compat model wrappers
-│   ├── routes/                # Express API route modules (/api/*)
-│   ├── services/              # AI routing, NVIDIA/Ollama adapters, email, study & mood services
-│   │   └── providers/         # Provider adapters (adapters.js)
-│   ├── sql/                   # SQL scripts
-│   ├── src/
-│   │   ├── config/            # Env loading & Sequelize/TiDB SSL connection
-│   │   ├── db/                # Schema definitions, compat layer, db:migrate & db:verify
-│   │   └── server.ts          # Express app entrypoint & route mounting
-│   ├── tests/                 # Node test runner suites (node --import tsx --test)
-│   ├── .env.example           # Backend environment template
-│   ├── package.json
-│   └── tsconfig.json
-├── frontend/
-│   ├── public/                # Static assets (favicon.svg, _redirects, environments, models, mediapipe)
-│   ├── src/
-│   │   ├── components/        # Reusable UI, AuralisLogo, three/NeuralManifold3D.jsx
-│   │   ├── context/           # Auth, Theme, Emotion, Environment, Neural contexts
-│   │   ├── environments/      # Living environment presets
-│   │   ├── pages/             # App views (Landing, Login, Signup, Dashboard, StudyMode, AIModelManager, etc.)
-│   │   ├── utils/             # API helpers (aiChatApi.js)
-│   │   ├── vision/            # MediaPipe tracker & temporal ring buffer
-│   │   ├── App.jsx            # Lazy-loaded routes
-│   │   └── main.jsx           # Axios baseURL (VITE_API_URL) & app mount
-│   ├── .env.example           # Frontend environment template
-│   ├── package.json
-│   └── vite.config.js         # Vite dev proxy & manualChunks config
-├── desktop/                   # Desktop wrapper assets
-├── netlify.toml               # Legacy Netlify build & SPA redirect config
-├── render.yaml                # Render backend service blueprint
-├── wrangler.jsonc             # Cloudflare Workers Static Assets deployment config
-└── package.json               # Root workspace helper scripts
-```
+Use Node.js 22.12+ or 24, npm, and a **disposable MySQL-compatible development database**. Use separate credentials for development.
 
----
-
-## Prerequisites
-
-- **Node.js** `20.x` (matches `netlify.toml` and `render.yaml` deployment targets) and **npm**
-- **MySQL 8** (local via XAMPP/MySQL) or **TiDB Cloud Starter** (port `4000` with TLS)
-- **Optional:** An **NVIDIA NIM** API key (`nvapi-...`) for cloud inference, or **Ollama** / **LM Studio** for local inference
-
----
-
-## Installation & Local Development Setup
-
-### 1. Clone the repository and install dependencies
+<details>
+<summary><strong>1 · Install the frontend and backend</strong></summary>
 
 ```bash
 git clone https://github.com/nanda2463/auralis-ai.git
 cd auralis-ai
-
-npm install --prefix backend
-npm install --prefix frontend
+npm ci --prefix backend
+npm ci --prefix frontend
 ```
 
-### 2. Configure environment variables
+Copy [backend/.env.example](backend/.env.example) to `backend/.env` and [frontend/.env.example](frontend/.env.example) to `frontend/.env` if those local files do not already exist.
 
-Copy the example environment files without committing `.env`:
+</details>
 
-```bash
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env
-```
+<details>
+<summary><strong>2 · Configure private settings and initialize your local database</strong></summary>
 
-For local frontend development against the local backend (`http://localhost:5000`), Vite's dev proxy in `frontend/vite.config.js` forwards `/api` and `/uploads` automatically when `VITE_API_URL` is unset or pointed to `http://localhost:5000`.
+Set your local database connection, independent random values for `JWT_SECRET`, `OTP_SECRET` and `AI_CREDENTIAL_SECRET`, and a development email provider for OTP. Keep secrets out of `VITE_*` variables. Confirm the database destination before running migrations.
 
-### 3. Initialize the database schema
-
-Build the backend TypeScript files and run the idempotent Sequelize migration and verification scripts:
-
-```bash
-cd backend
-npm run build
-npm run db:migrate
-npm run db:verify
-```
-
-### 4. Start development servers
-
-From the repository root (verified against root `package.json`, `backend/package.json`, and `frontend/package.json`):
-
-```bash
-# Terminal 1 — Backend API (tsx watch on http://localhost:5000)
-npm run dev:backend
-
-# Terminal 2 — Frontend Vite dev server (http://localhost:3000)
-npm run dev:frontend
-```
-
-On Windows, `START.bat` is also available in the root directory.
-
----
-
-## Environment Variable Configuration
-
-All variables below are documented from `backend/.env.example` and `frontend/.env.example`. Replace all placeholders with your own secrets.
-
-### Backend (`backend/.env`)
+#### Backend (`backend/.env`)
 
 | Variable | Description | Example / Default |
 | :--- | :--- | :--- |
@@ -224,32 +184,69 @@ All variables below are documented from `backend/.env.example` and `frontend/.en
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | SMTP settings when using Nodemailer | `smtp.gmail.com` / `587` |
 | `RESEND_API_KEY`, `RESEND_FROM` | Resend API settings when `EMAIL_PROVIDER=resend` | *(user-supplied)* |
 
-### Frontend (`frontend/.env`)
+#### Frontend (`frontend/.env`)
 
 | Variable | Description | Example |
 | :--- | :--- | :--- |
 | `VITE_API_URL` | Backend base URL without `/api`. Only the exact production Workers origin defaults to `https://auralisai.onrender.com` when unset | `https://your-backend-service.onrender.com` |
 
----
+Run from the repository root.
 
-## Verified Startup & Build Commands
+```bash
+npm run build:backend
+npm run db:migrate --prefix backend
+npm run db:verify --prefix backend
+```
 
-| Scope | Command | Purpose |
-| :--- | :--- | :--- |
-| Root | `npm run dev:backend` | Run backend with `tsx watch src/server.ts` |
-| Root | `npm run dev:frontend` | Run Vite dev server in `frontend/` |
-| Root | `npm run build:backend` | Compile backend TypeScript (`tsc` -> `backend/dist`) |
-| Root | `npm run build:frontend` | Build frontend production bundle (`vite build` -> `frontend/dist`) |
-| Backend | `npm run db:migrate` | Run Sequelize schema migrations (`node dist/src/db/migrate.js`) |
-| Backend | `npm run db:verify` | Verify database connectivity and schema (`node dist/src/db/verify.js`) |
-| Backend | `npm start` | Start compiled backend (`node dist/src/server.js`) |
-| Frontend | `npm run preview` | Preview built `frontend/dist` locally |
+</details>
 
----
+<details>
+<summary><strong>3 · Start both servers and check the connection</strong></summary>
 
-## API Overview
+Run each command in its own terminal from the repository root.
 
-Mounted in `backend/src/server.ts`:
+```bash
+npm run dev:backend
+```
+
+```bash
+npm run dev:frontend
+```
+
+Open [localhost:3000](http://localhost:3000) and [the local health endpoint](http://localhost:5000/api/health). Check that the database field says `connected`.
+
+The Vite development proxy connects to Express on port 5000. The free tutor and model-file routes depend on the [Cloudflare Worker](wrangler.jsonc) and its bindings. Running Vite alone does not reproduce those services.
+
+</details>
+
+<details>
+<summary><strong>4 · Test and build</strong></summary>
+
+```bash
+node --test frontend/tests/*.test.js
+cd backend
+node --import tsx --test tests/*.test.ts
+cd ..
+npm run build:backend
+npm run build:frontend
+```
+
+Review test configuration before running database integration tests. A skipped database test does not verify isolation. See the [browser smoke suite](frontend/tests/browser/smoke.mjs) for UI journeys.
+
+</details>
+
+## Under the hood
+
+| Layer | Start reading here |
+| --- | --- |
+| React, Vite and browser workers | [Routes](frontend/src/App.jsx) · [Orb](frontend/src/components/Companion.jsx) · [Themes](frontend/src/utils/palettes.js) |
+| Cloudflare Workers | [Request handler](model-files.mjs) · [Tutor and quotas](tutor.mjs) · [Bindings](wrangler.jsonc) |
+| Express and TypeScript | [Server](backend/src/server.ts) · [Routes](backend/routes) · [Services](backend/services) |
+| Sequelize and TiDB / MySQL | [Database setup](backend/src/db) · [Models](backend/models) |
+| Operations | [Deployment blueprint](render.yaml) · [Operating guide](docs/operations.md) · [API health](https://auralisai.onrender.com/api/health) |
+
+<details>
+<summary><strong>Browse the API by feature</strong></summary>
 
 | Base Path | Module | Purpose |
 | :--- | :--- | :--- |
@@ -273,83 +270,29 @@ Mounted in `backend/src/server.ts`:
 | `/api/analytics` | `routes/analytics.js` | Productivity & cognitive analytics |
 | `/api/diagnostics` | `routes/diagnostics.js` | Secret-protected read-only DB schema diagnostics |
 
----
+The Worker handles `/api/tutor` separately from Express. See [the routing configuration](wrangler.jsonc).
 
-## Deployment Architecture
+</details>
 
-### 1. Frontend — Cloudflare Workers (Static Assets)
-Configured in `wrangler.jsonc`:
-- **Worker Name:** `auralis-ai`
-- **Build Command:** `cd frontend && npm run build` (with `VITE_API_URL` set in Cloudflare build environment variables)
-- **Pre-deploy Hook:** `wrangler.jsonc` runs `node -e "require('fs').rmSync('frontend/dist/_redirects', { force: true })"` so Cloudflare Workers Static Assets uses `"not_found_handling": "single-page-application"` cleanly while preserving `frontend/public/_redirects` for Netlify compatibility.
+<details>
+<summary><strong>Troubleshoot a study session</strong></summary>
 
-### 2. Backend — Render
-The existing `auralisai` service tracks `main` and runs from `backend/`. Its build command is `npm install --include=dev && npm run build`, and its start command is `npm start`. The Free service has no pre-deploy command. Use `/api/health` for the HTTP release check and follow the [database migration runbook](backend/PRODUCTION_DB_MIGRATION.md) before merging the BYOK release.
+| Symptom | What to check |
+| --- | --- |
+| The orb is slow | Check its mode label. A device model needs time to load. For a short public question, try Free cloud tutor. |
+| The tutor has reached its limit | Wait for the allowance to reset or choose another mode explicitly. |
+| A file won’t index | The Study Studio upload ceiling is 50 MB. Text extraction has a separate two-million-character limit. Try a shorter, text-based chapter. |
+| A provider fails verification | Check the provider endpoint, key permissions and exact model ID in AI Model Manager. Never share a key in a bug report. |
+| A local session fails | Check the API health response, allowed frontend origin and email configuration. |
 
-Production requires `NODE_ENV=production`, an explicit `CORS_ORIGIN` allowlist, `JWT_SECRET`, `AI_CREDENTIAL_SECRET`, and the database connection. Keep the existing email provider credentials for signup and password recovery. `OTP_SECRET` is optional because OTP already uses `JWT_SECRET` when it is unset.
-
-### 3. Database — TiDB Cloud Starter
-- MySQL-compatible serverless SQL over **port `4000`** with **`DB_SSL=true`**. The backend verifies the TLS certificate in production.
-- Keep `DB_AUTO_SYNC=false` and `DB_SYNC_ALTER=false`; apply schema changes via `npm run db:migrate`.
-- For the BYOK release, run `npm run db:migrate --prefix backend -- --byok-only` from the repository root after building the backend and before merging into the auto-deployed production branch. Existing configurations retain their keys and establish readiness by testing the provider or completing an inference.
-
----
-
-## Security & Privacy Considerations
-
-- **Encrypted BYOK Storage:** User API keys are encrypted at rest using `AES-256-GCM` with `AI_CREDENTIAL_SECRET` and are never stored in `localStorage` or returned in plaintext responses.
-- **SSRF Protection:** Custom provider URLs undergo hostname/IP validation (`resolveAndValidateEndpoint`) to block loopback, link-local, cloud metadata (`169.254.169.254`), and private LAN destinations in production.
-- **Transport & App Hardening:** `helmet` headers, explicit `CORS_ORIGIN` allowlists in production, request body size limits, input sanitization, and tiered rate limiters (`apiLimiter`, `aiLimiter`, `authLimiter`).
-- **Privacy Controls:** Private documents and wellness journals are governed by explicit user consent (`allowCloudForPrivateDocs`) before cloud inference.
-
----
-
-## Current Development Status
-
-- Core authentication (registration, email OTP, login, password reset), TiDB Cloud schema migrations, NVIDIA NIM BYOK routing, Study Studio document extraction, Focus Mode, Mood/Journal views, and Cloudflare Workers + Render deployment configs are implemented in the repository.
-- Automated backend unit/integration tests in `backend/tests/` use mocked HTTP/database layers for CI safety; live production verification depends on your own deployed environment variables, database, and user-supplied NVIDIA NIM API keys.
-
----
-
-## Roadmap
-
-- [ ] Automated end-to-end test suite in `frontend/` and CI GitHub Actions workflow
-- [ ] Streaming SSE token delivery across all Study Studio and General Chat views
-- [ ] Expanded desktop packaging polish under `desktop/`
-- [ ] Additional verified screenshots and walkthrough documentation
-
----
-
-## Troubleshooting
-
-| Symptom | Likely Cause & Fix |
-| :--- | :--- |
-| `Invalid _redirects configuration` on Cloudflare Workers | Ensure `wrangler.jsonc`'s `build.command` removes `frontend/dist/_redirects` before Wrangler reads `frontend/dist`. |
-| `Authentication service URL is not configured` in production | Set `VITE_API_URL` (no trailing slash or `/api`) in your frontend build environment and rebuild. |
-| CORS errors from deployed frontend | Add the exact frontend origin (`https://<worker>.workers.dev` or custom domain) to `CORS_ORIGIN` on Render with no trailing slash. |
-| `SMTP` timeout (`ETIMEDOUT`) on Render Free | Use `EMAIL_PROVIDER=gmail-api` (HTTPS OAuth2) or `EMAIL_PROVIDER=resend` instead of port `587`. |
-| `Connections using insecure transport are prohibited` (TiDB) | Set `DB_PORT=4000`, `DB_SSL=true`, and `DB_SSL_REJECT_UNAUTHORIZED=true`. |
-| Local Ollama unreachable from Render | Deployed backends cannot reach `127.0.0.1` on your laptop; use NVIDIA NIM in the cloud or Browser-Direct mode with `OLLAMA_ORIGINS=*` locally. |
-
----
+</details>
 
 ## Contributing
 
-1. Fork the repository and create a feature branch from `main`.
-2. Keep `.env` files, API keys, and OAuth tokens out of commits.
-3. Run `npm run build:backend` and `npm run build:frontend` (plus relevant tests under `backend/tests/`) before opening a pull request.
-4. Open a pull request describing the change, affected routes/components, and verification results.
+[Report a bug](https://github.com/nanda2463/auralis-ai/issues/new) with the route, browser, steps and expected behavior. Remove private notes, account details and credentials from screenshots. Keep security-sensitive reports out of public issues.
 
----
+Developed by **[Chenchu Purna Nanda Sai Harsha Boga](https://github.com/nanda2463)**. Meta develops the Llama model used by the free cloud tutor.
 
-## Acknowledgements
+The backend package lists ISC. The repository has no standalone root license file.
 
-- [NVIDIA NIM](https://build.nvidia.com/) for Nemotron cloud inference APIs
-- [Ollama](https://ollama.com/) & [LM Studio](https://lmstudio.ai/) for local model execution
-- [Three.js](https://threejs.org/), [MediaPipe](https://developers.google.com/mediapipe), [TiDB Cloud](https://www.pingcap.com/tidb-cloud/), [Render](https://render.com/), and [Cloudflare Workers](https://workers.cloudflare.com/)
-
----
-
-## License
-
-Backend package metadata (`backend/package.json`) specifies the **ISC** license. No standalone `LICENSE` file is currently present at the repository root.
+[↑ Back to Auralis AI](#auralis-ai)
