@@ -4,7 +4,7 @@
 
 **[Open Auralis](https://auralis-ai.cb6824.workers.dev/)　·　[Create an account](https://auralis-ai.cb6824.workers.dev/signup)　·　[Sign in](https://auralis-ai.cb6824.workers.dev/login)**
 
-[Try a study session](#try-a-study-session)　·　[Choose your AI](#choose-your-ai)　·　[Explore](#explore)　·　[Run locally](#run-locally)　·　[Under the hood](#under-the-hood)
+[Try a study session](#try-a-study-session)　·　[Choose your AI](#choose-your-ai)　·　[Explore](#explore)　·　[Run locally](#run-locally)　·　[Security and quality](#security-and-quality)　·　[Under the hood](#under-the-hood)
 
 </div>
 
@@ -232,6 +232,50 @@ npm run build:frontend
 ```
 
 Review test configuration before running database integration tests. A skipped database test does not verify isolation. See the [browser smoke suite](frontend/tests/browser/smoke.mjs) for UI journeys.
+
+</details>
+
+## Security and quality
+
+[![Auralis security monitor](https://github.com/nanda2463/auralis-ai/actions/workflows/security-monitor.yml/badge.svg?branch=main)](https://github.com/nanda2463/auralis-ai/actions/workflows/security-monitor.yml)
+
+Click the badge to inspect recent runs. The [scheduled workflow](.github/workflows/security-monitor.yml) checks public endpoints and audits production dependencies. Its status covers those checks only.
+
+<details>
+<summary><strong>How does Auralis protect my data?</strong></summary>
+
+| What you share | How Auralis handles it | Inspect |
+| --- | --- | --- |
+| Your provider key | The backend encrypts saved keys with AES-256-GCM. Provider routing uses the signed-in account’s configuration. | [Encryption](backend/utils/cryptoAndSsrf.js) · [Account isolation tests](backend/tests/byok.test.ts) |
+| A custom provider URL | The backend checks destinations to block requests to private and local network addresses. | [URL checks](backend/tests/ssrf.test.ts) |
+| A study document | Study Studio sends the file to the server. A separate parser process runs with a timeout and a JavaScript heap limit. | [Parser](backend/services/documentReader.js) · [Upload tests](backend/tests/fileExtract.test.ts) |
+| A sign-in code | An email code is used during verification. Keep it out of chats, screenshots and support requests. | [OTP tests](backend/tests/auth.otp.test.ts) |
+
+</details>
+
+<details>
+<summary><strong>Run the quality checks yourself</strong></summary>
+
+After installing dependencies, run these checks from the repository root with development settings.
+
+```bash
+npm audit --prefix frontend --omit=dev
+npm audit --prefix backend --omit=dev
+node --test frontend/tests/*.test.js
+cd backend
+node --import tsx --test tests/httpPolicy.test.ts tests/byok.test.ts tests/ssrf.test.ts tests/auth.otp.test.ts tests/fileExtract.test.ts
+```
+
+The [two-account database test](backend/tests/byok.database.test.ts) is separate. It requires a disposable local database named `auralis_byok_test` on `127.0.0.1` and explicit opt-in with `AURALIS_TEST_DB=1`. Never point it at production.
+
+Dependency audits check known advisories. They cannot establish that every application flow is secure.
+
+</details>
+
+<details>
+<summary><strong>Report a security concern privately</strong></summary>
+
+Check the [repository’s Security tab](https://github.com/nanda2463/auralis-ai/security) for private reporting options. If none are available, ask the maintainer for a private channel before sharing details. Leave out API keys, login codes, session tokens and personal documents.
 
 </details>
 
