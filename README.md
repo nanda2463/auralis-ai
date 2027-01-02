@@ -275,7 +275,7 @@ Dependency audits check known advisories. They cannot establish that every appli
 <details>
 <summary><strong>Report a security concern privately</strong></summary>
 
-Check the [repository’s Security tab](https://github.com/nanda2463/auralis-ai/security) for private reporting options. If none are available, ask the maintainer for a private channel before sharing details. Leave out API keys, login codes, session tokens and personal documents.
+[Report a vulnerability privately](https://github.com/nanda2463/auralis-ai/security/advisories/new). The [security policy](SECURITY.md) includes a report template and safe testing guidelines. Leave out API keys, login codes, session tokens and personal documents.
 
 </details>
 
