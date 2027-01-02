@@ -337,6 +337,10 @@ The Worker handles `/api/tutor` separately from Express. See [the routing config
 
 Developed by **[Chenchu Purna Nanda Sai Harsha Boga](https://github.com/nanda2463)**. Meta develops the Llama model used by the free cloud tutor.
 
-The backend package lists ISC. The repository has no standalone root license file.
+## License
+
+**Proprietary · All rights reserved.** © 2026 Chenchu Purna Nanda Sai Harsha Boga.
+
+Please [contact the developer](https://github.com/nanda2463) for written permission before reusing, modifying, redistributing or deploying Auralis AI. See the [full license](LICENSE) for exceptions and third-party terms.
 
 [↑ Back to Auralis AI](#auralis-ai)

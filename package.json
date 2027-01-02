@@ -1,6 +1,7 @@
 {
   "name": "mindmirror-ai",
   "private": true,
+  "license": "UNLICENSED",
   "version": "1.0.0",
   "description": "MindMirror AI — MERN stack",
   "scripts": {
